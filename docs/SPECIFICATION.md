@@ -85,6 +85,54 @@ the shipped JSON scenario loads and runs; the CLI exits 0 on
 success, 2 on an unknown scenario; every import is covered by
 tests.
 
+FR-10 First-order room model. The optimizer models one heated
+room as C*dT/dt = P - G*(T - Text) with a heat capacity C, a loss
+coefficient G and a heater power P; the response is the analytic
+exponential T(t) = eq + (T0 - eq)*exp(-t/tau) with
+eq = Text + P/G and tau = C/G. Acceptance: the analytic response
+tracks a 1 s Euler rollout of the same equation within 0.01 C.
+
+FR-11 Lead time. The lead time is the seconds of full power
+needed to reach the comfort temperature: tau*ln((T0 - eq)/(Tc -
+eq)); it is 0.0 when the room is already at target and None when
+the equilibrium cannot reach it. Acceptance: after the computed
+lead, the response lands on the target within 0.01 C; the
+infeasible and already-warm cases have their own tests.
+
+FR-12 Calibration from history. From a recorded history of
+(time, temperature, exterior temperature, heater duty) the
+optimizer fits C and G by 2x2 least squares on the forward-Euler
+residual equation T[i+1] - T[i] = (1/C)*x1 + (G/C)*x2 with
+x1 = P*on*h and x2 = (Text - T)*h. Acceptance: exact recovery
+on a clean synthetic Euler history, recovery within 5 % under
+deterministic measurement noise, and recovery within 1 % from a
+building_sim thermostat-cycling history; ValueError on short,
+unsorted, unexcited or non-physical histories.
+
+FR-13 Start time. The heater start for a target datetime is
+target - lead - margin, rolling back over midnight; None when
+the target is unreachable. Acceptance: a long lead before an
+early target starts the previous day.
+
+FR-14 Home Assistant custom component. A custom_components/
+preheat_optimizer integration exposes a config flow (heater
+entity, room and exterior temperature sensors, target hour and
+minute, comfort temperature, power, capacity, loss, margin), an
+options flow with the same numeric fields, and one sensor entity
+reporting the lead time in minutes with the start and target
+datetimes as attributes, recomputed on every tracked change.
+Acceptance: manifest.json carries domain/name/version/
+config_flow; the glue compiles; the sensor uses the same core
+as the tests.
+
+FR-15 Optimizer validated against the test environment. The
+analytic lead time matches a building_sim cold start (same C, G,
+P, exterior; thermostat forced always on) crossing the comfort
+temperature within 2 %, and the calibration recovers the
+parameters of a building_sim thermostat-cycling run within
+1 %. Acceptance: both comparisons are unit tests, executed in
+CI.
+
 ## Data model
 
 Volume (id, c_j_per_k, air_volume_m3, t_init_c, x_init_g_per_kg);
@@ -96,7 +144,8 @@ sensor, heater, setpoint, hysteresis, schedule); Event (t_s, kind,
 target, value); Exterior (t_series, x_series); Building (all of
 the above, latitude, day_of_year, clearness, label,
 moisture_sources). Units: SI, humidity ratio in g/kg, air flows in
-m3/h at the model level.
+m3/h at the model level. Optimizer: RoomModel (c_j_per_k,
+g_w_per_k, power_w) with derived equilibrium_rise_c and tau_s.
 
 ## Non-functional requirements
 
@@ -126,12 +175,20 @@ NFR-7 Validated inputs: the model and every importer reject
 malformed input with a ValueError naming the element, before any
 simulation runs.
 
+NFR-8 Pure core: the optimizer core (FR-10..FR-13) imports
+nothing outside the standard library, and the unit tests load it
+by file path without Home Assistant installed; the HA glue
+(manifest, config flow, sensor) is syntax-checked only in this
+repository (no HA runtime dependency in CI).
+
 ## Acceptance criteria summary
 
-The six scenarios run and demonstrate FR-1..FR-7; the test suite
-(unit + structural) is green on Python 3.10 and 3.12; the
-shipped JSON scenario and the two XML importers load, run and
-report their assumptions.
+The six scenarios run and demonstrate FR-1..FR-7; the optimizer
+core and calibration pass FR-10..FR-12 and the building_sim
+comparisons of FR-15; the HA component structure satisfies
+FR-14; the test suite (unit + structural) is green on Python 3.10
+and 3.12; the shipped JSON scenario and the two XML importers
+load, run and report their assumptions.
 
 ## Out of scope
 
@@ -143,3 +200,6 @@ report their assumptions.
   not a claim against any audit standard
 - radiation exchange between interior volumes
 - graphical output (CSV only)
+- a running Home Assistant instance in CI: the HA glue is
+  syntax-checked only; behavioural HA tests belong to a HA test
+  harness, out of this repository

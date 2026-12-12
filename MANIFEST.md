@@ -26,6 +26,12 @@ deletion or move (enforced by the harness).
 | `building_sim/run.py` | CLI: --list/--scenario/--json/--custom-xml/--dpe-xml/--csv (FR-9). |
 | `building_sim/scenarios.py` | six reference scenario builders and registry (FR-8). |
 | `building_sim/simulate.py` | Euler loop: discrete sensors, bang-bang control, events, moisture (FR-4..FR-7). |
+| `custom_components/preheat_optimizer/__init__.py` | HA integration entry: setup/unload forwarding to the sensor platform (FR-14). |
+| `custom_components/preheat_optimizer/config_flow.py` | HA config and options flow with the room parameters (FR-14). |
+| `custom_components/preheat_optimizer/const.py` | integration constants and defaults (FR-14). |
+| `custom_components/preheat_optimizer/core.py` | pure optimizer core: first-order room model, lead time, start time, calibration (FR-10..FR-13). |
+| `custom_components/preheat_optimizer/manifest.json` | HA integration manifest (FR-14). |
+| `custom_components/preheat_optimizer/sensor.py` | HA lead-time sensor recomputed on temperature changes (FR-14). |
 | `docs/ALGORITHM.md` | equations, constants and assumptions. |
 | `docs/SPECIFICATION.md` | numbered functional and non-functional requirements; out of scope. |
 | `pyproject.toml` | package metadata, ruff and coverage configuration. |
@@ -33,6 +39,9 @@ deletion or move (enforced by the harness).
 | `scripts/run-tests.sh` | staged local test launcher mirroring the CI jobs. |
 | `tests/test_import.py` | importer tests: custom XML, DPE XML, JSON scenario. |
 | `tests/test_physics.py` | Magnus and solar geometry tests. |
+| `tests/test_preheat_calibration.py` | least-squares calibration tests, including recovery from a building_sim history (FR-12, FR-15). |
+| `tests/test_preheat_core.py` | room model, lead time and start time tests (FR-10, FR-11, FR-13). |
+| `tests/test_preheat_validation.py` | optimizer-vs-simulation validation and component structure tests (FR-14, FR-15). |
 | `tests/test_scenarios.py` | per-scenario smoke tests and CLI tests. |
 | `tests/test_simulate.py` | simulation tests: energy, discrete control, moisture, events, validation. |
 | `tools/building_sim_check/harness.py` | structural harness: manifest coverage, required files, JSON and Python checks, selftest. |

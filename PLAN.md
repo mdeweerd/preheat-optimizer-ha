@@ -57,6 +57,20 @@ the Home Assistant integration. The earlier optimizer phases were
 lost in an environment reset; this phase rebuilds them against a
 test environment that now exists.
 
+Done - 2026-12-12: custom_components/preheat_optimizer/ with a
+pure-stdlib core (FR-10..FR-13: RoomModel, analytic response,
+lead time with 0/None cases, start datetime with midnight
+rollover, least-squares calibration with ValueError guards) and
+the HA glue (FR-14: manifest, config and options flow, lead-time
+sensor recomputed on tracked changes; syntax-checked only,
+NFR-8). Validation against building_sim (FR-15): the analytic
+lead (7148 s, about 2.0 h for the office cold start 5 -> 20 C at
+1375 W, C = 600 kJ/K, G = 15 W/K) matches the simulated crossing
+within 2 %; calibration recovers C and G from a thermostat-cycling
+history within 1 %. Test pass: 92 tests green (21 new); security
+pass: core is stdlib-only, no secret, no network, calibration
+rejects non-physical fits.
+
 ## Later / on demand
 
 - Mirror to GitHub: done, the test environment lives in
@@ -65,6 +79,5 @@ test environment that now exists.
 - Condensation sink (spec change, see out of scope).
 - EPW/weather-file exterior series.
 - PID thermostat variant for comparison studies.
-- Calibration helper: fit C and G from recorded histories
-  (companion of preheat-optimizer-ha FR-4).
+- Behavioural Home Assistant tests on a real HA harness.
 - Graphical output (matplotlib) behind an optional dependency.

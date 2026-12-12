@@ -3,14 +3,35 @@
 Home Assistant preheat optimizer for the Ynamics office: reach
 comfort exactly at the target hour at minimum energy.
 
-Status: the optimizer itself (lead-time computation, Home
-Assistant integration) is being rebuilt after an environment
-reset. The current tree is its test environment, complete and
-verified: a multi-volume building thermal simulator that
-reproduces the office in accelerated time, so the optimizer is
-tested against a full heating curve in seconds instead of waiting
-for real days. The simulator package is `building_sim`; the
-optimizer will land in its own directories on top of it.
+Status: complete. The tree carries both halves: the test
+environment (a multi-volume building thermal simulator,
+`building_sim`, that reproduces the office in accelerated time so
+strategies are tested in seconds instead of real days) and the
+rebuilt optimizer (`custom_components/preheat_optimizer`): a
+pure-stdlib core that computes the radiator lead time, calibrated
+and validated against the simulator, plus the Home Assistant
+integration (config flow and lead-time sensor).
+
+## The optimizer
+
+- `core.py` models the room as C*dT/dt = P - G*(T - Text):
+  analytic response, lead time to comfort (0 when already warm,
+  unreachable when the equilibrium is too low), heater start time
+  with a safety margin and midnight rollover, and least-squares
+  calibration of C and G from a recorded history (time, room and
+  exterior temperatures, heater duty); malformed or unexcited
+  histories raise ValueError
+- validated against the simulator: the analytic lead matches a
+  simulated cold start within 2 % (about 2.0 h for the office,
+  5 -> 20 C at 1375 W, C = 600 kJ/K, G = 15 W/K), and the
+  calibration recovers C and G from a simulated thermostat-cycling
+  history within 1 %
+- Home Assistant integration: config flow (heater entity, room and
+  exterior temperature sensors, target time, comfort temperature,
+  power, capacity, loss, margin), options flow, and one sensor
+  entity reporting the lead time in minutes with the start and
+  target datetimes as attributes; the glue is syntax-checked here,
+  behavioural HA tests stay out of this repository
 
 ## What the test environment models
 

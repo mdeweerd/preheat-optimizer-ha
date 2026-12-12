@@ -114,6 +114,44 @@ a documented out-of-scope limitation, not a bug.
 - exterior: constant 7 C / 6 g/kg default (warned); no heater,
   sensor or thermostat is created
 
+## Preheat optimizer (FR-10..FR-15)
+
+One heated room as a first-order system:
+
+    C*dT/dt = P - G*(T - Text)
+    eq  = Text + P/G        (equilibrium at full power)
+    tau = C/G              (time constant)
+    T(t) = eq + (T0 - eq) * exp(-t/tau)
+
+Lead time to comfort Tc (T0 < Tc < eq):
+
+    lead = tau * ln((T0 - eq)/(Tc - eq))
+
+0.0 when T0 >= Tc, undefined (None) when eq <= Tc. The heater
+start for a target datetime is target - lead - margin, rolled
+back over midnight.
+
+Calibration fits C and G by 2x2 least squares on the
+forward-Euler residual of a recorded history (samples
+(t_k, T_k, Text_k, on_k) at constant cadence h):
+
+    T[k+1] - T[k] = (1/C)*x1 + (G/C)*x2
+    x1 = P*on_k*h,  x2 = (Text_k - T_k)*h
+
+The normal equations are solved in closed form; a degenerate
+determinant (heater always on or always off), fewer than three
+intervals, or a non-physical fit (1/C <= 0 or G/C <= 0) raises
+ValueError.
+
+Validation protocol (FR-15): the analytic lead is compared to a
+building_sim cold start with the same C, G, P and a thermostat
+forced always on (setpoint above every reachable temperature),
+asserting the simulated crossing of Tc within 2 % (Euler lag);
+the calibration is compared to a building_sim thermostat-cycling
+run (setpoint 18 C, hysteresis 1 K, 60 s sensor), asserting
+recovery of C and G within 1 % (the residual equation is exactly
+the simulator's Euler step).
+
 ## Known limitations
 
 - no radiation exchange between interior volumes (only the
