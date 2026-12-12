@@ -32,6 +32,7 @@ deletion or move (enforced by the harness).
 | `custom_components/preheat_optimizer/core.py` | pure optimizer core: first-order room model, lead time, start time, calibration (FR-10..FR-13). |
 | `custom_components/preheat_optimizer/manifest.json` | HA integration manifest (FR-14). |
 | `custom_components/preheat_optimizer/sensor.py` | HA lead-time sensor recomputed on temperature changes (FR-14). |
+| `custom_components/preheat_optimizer/switch.py` | HA control switch commanding the heater during the preheat window (FR-16). |
 | `docs/ALGORITHM.md` | equations, constants and assumptions. |
 | `docs/SPECIFICATION.md` | numbered functional and non-functional requirements; out of scope. |
 | `pyproject.toml` | package metadata, ruff and coverage configuration. |
@@ -39,6 +40,7 @@ deletion or move (enforced by the harness).
 | `scripts/run-tests.sh` | staged local test launcher mirroring the CI jobs. |
 | `tests/test_import.py` | importer tests: custom XML, DPE XML, JSON scenario. |
 | `tests/test_physics.py` | Magnus and solar geometry tests. |
+| `tests/test_preheat_activation.py` | preheat window and heater duty tests, including a simulated activation run (FR-16). |
 | `tests/test_preheat_calibration.py` | least-squares calibration tests, including recovery from a building_sim history (FR-12, FR-15). |
 | `tests/test_preheat_core.py` | room model, lead time and start time tests (FR-10, FR-11, FR-13). |
 | `tests/test_preheat_validation.py` | optimizer-vs-simulation validation and component structure tests (FR-14, FR-15). |

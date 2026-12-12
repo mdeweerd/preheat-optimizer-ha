@@ -1,5 +1,6 @@
 """The preheat_optimizer integration: compute the radiator lead
-time that reaches comfort exactly at the target hour (FR-14).
+time that reaches comfort exactly at the target hour (FR-14) and
+command the heater during the preheat window (FR-16).
 """
 
 from __future__ import annotations
@@ -8,7 +9,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.SWITCH]
 
 
 async def async_setup_entry(

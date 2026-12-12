@@ -133,6 +133,20 @@ parameters of a building_sim thermostat-cycling run within
 1 %. Acceptance: both comparisons are unit tests, executed in
 CI.
 
+FR-16 Preheat activation. The optimizer computes the heating
+window (start = target - lead - margin, end = target; closed
+start, open end; None when unreachable) and the heater duty:
+on inside the window, off outside it. A Home Assistant switch
+entity commands the configured heater entity accordingly,
+recomputed on tracked temperature changes and every minute.
+Acceptance: the window and duty rules have unit tests including
+the boundaries and the unreachable case; a building_sim run
+whose thermostat schedule reproduces the window keeps the heater
+off before the start, on inside, off after the target, reaches
+the comfort temperature at the target hour (20.0..21.6 C for the
+office cold start) and consumes the expected energy (2.7..3.2
+kWh); the switch glue compiles.
+
 ## Data model
 
 Volume (id, c_j_per_k, air_volume_m3, t_init_c, x_init_g_per_kg);
@@ -184,11 +198,11 @@ repository (no HA runtime dependency in CI).
 ## Acceptance criteria summary
 
 The six scenarios run and demonstrate FR-1..FR-7; the optimizer
-core and calibration pass FR-10..FR-12 and the building_sim
-comparisons of FR-15; the HA component structure satisfies
-FR-14; the test suite (unit + structural) is green on Python 3.10
-and 3.12; the shipped JSON scenario and the two XML importers
-load, run and report their assumptions.
+core, calibration and activation pass FR-10..FR-12 and FR-16 and
+the building_sim comparisons of FR-15; the HA component structure
+satisfies FR-14; the test suite (unit + structural) is green on
+Python 3.10 and 3.12; the shipped JSON scenario and the two XML
+importers load, run and report their assumptions.
 
 ## Out of scope
 

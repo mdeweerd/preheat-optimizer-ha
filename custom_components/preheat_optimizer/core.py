@@ -1,5 +1,6 @@
 """Core preheat computation: first-order room model, lead time,
-calibration from history (FR-10..FR-13).
+calibration from history (FR-10..FR-13), preheat activation
+window (FR-16).
 
 Pure stdlib, no Home Assistant import (NFR-8): unit tests load this
 module by file path, the HA glue imports it as ``.core``.
@@ -85,6 +86,35 @@ def start_datetime(
     if lead is None:
         return None
     return target_dt - timedelta(seconds=lead + margin_s)
+
+
+def preheat_window(
+    model: RoomModel,
+    target_dt: datetime,
+    comfort_c: float,
+    t_now_c: float,
+    t_ext_c: float,
+    margin_s: float = 0.0,
+) -> tuple[datetime, datetime] | None:
+    """Heating window (start, target) reaching comfort at target
+    (FR-16). None when the target is unreachable."""
+    start = start_datetime(
+        model, target_dt, comfort_c, t_now_c, t_ext_c, margin_s
+    )
+    if start is None:
+        return None
+    return (start, target_dt)
+
+
+def should_heat(
+    window: tuple[datetime, datetime] | None, now: datetime
+) -> bool:
+    """Heater duty at now: on inside the preheat window, closed
+    start, open end (FR-16)."""
+    if window is None:
+        return False
+    start, end = window
+    return start <= now < end
 
 
 def calibrate(samples: list[tuple[float, float, float, float]],

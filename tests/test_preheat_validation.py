@@ -137,7 +137,7 @@ class TestComponentStructure(unittest.TestCase):
 
     def test_glue_files_compile(self):
         for name in ("const.py", "core.py", "__init__.py",
-                     "config_flow.py", "sensor.py"):
+                     "config_flow.py", "sensor.py", "switch.py"):
             py_compile.compile(
                 os.path.join(COMPONENT, name), doraise=True
             )

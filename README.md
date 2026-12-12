@@ -23,15 +23,21 @@ integration (config flow and lead-time sensor).
   histories raise ValueError
 - validated against the simulator: the analytic lead matches a
   simulated cold start within 2 % (about 2.0 h for the office,
-  5 -> 20 C at 1375 W, C = 600 kJ/K, G = 15 W/K), and the
-  calibration recovers C and G from a simulated thermostat-cycling
-  history within 1 %
+  5 -> 20 C at 1375 W, C = 600 kJ/K, G = 15 W/K), the calibration
+  recovers C and G from a simulated thermostat-cycling history
+  within 1 %, and the activation (heater off before the window
+  start, on inside, comfort at the target hour, 2.7..3.2 kWh)
+  is proven on a simulated run whose thermostat schedule
+  reproduces the window
 - Home Assistant integration: config flow (heater entity, room and
   exterior temperature sensors, target time, comfort temperature,
-  power, capacity, loss, margin), options flow, and one sensor
-  entity reporting the lead time in minutes with the start and
-  target datetimes as attributes; the glue is syntax-checked here,
-  behavioural HA tests stay out of this repository
+  power, capacity, loss, margin), options flow, a sensor entity
+  reporting the lead time in minutes with the start and target
+  datetimes as attributes, and a control switch that commands the
+  heater on during the preheat window and off outside it
+  (recomputed on tracked temperature changes and every minute);
+  the glue is syntax-checked here, behavioural HA tests stay out of
+  this repository
 
 ## What the test environment models
 

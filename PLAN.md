@@ -71,12 +71,31 @@ history within 1 %. Test pass: 92 tests green (21 new); security
 pass: core is stdlib-only, no secret, no network, calibration
 rejects non-physical fits.
 
+## Phase 4 - preheat activation (FR-16)
+
+The activation half of the optimizer: compute the heating window
+(target minus lead minus margin, to target), command the heater
+on inside it, and prove the activation against building_sim.
+
+Done - 2026-12-13: core.preheat_window + core.should_heat (closed
+start, open end, None window when unreachable), HA switch entity
+commanding the configured heater entity (recomputed on tracked
+temperature changes and every minute; manual turn_on/turn_off
+forwarded to the heater), glue compiles (NFR-8). Validation: the
+simulated activation (thermostat schedule reproducing the
+window) keeps the heater off before the start, on inside, off
+after the target, reaches 20.0..21.6 C at the 09:15 target from
+the 5 C cold start, consumes 2.7..3.2 kWh. Test pass: 99 tests
+green (7 new); security pass: stdlib core, no secret, no
+network, unreachable targets never heat.
+
 ## Later / on demand
 
 - Mirror to GitHub: done, the test environment lives in
   mdeweerd/preheat-optimizer-ha (owner-created repo; the GitHub
   App connector cannot create repositories, 403).
-- Condensation sink (spec change, see out of scope).
+- Condensation sink: closed 2026-12-13, stays out of scope as
+  documented (RH may exceed 100 % in cold unheated volumes).
 - EPW/weather-file exterior series.
 - PID thermostat variant for comparison studies.
 - Behavioural Home Assistant tests on a real HA harness.

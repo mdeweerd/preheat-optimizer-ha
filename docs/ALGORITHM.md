@@ -131,6 +131,16 @@ Lead time to comfort Tc (T0 < Tc < eq):
 start for a target datetime is target - lead - margin, rolled
 back over midnight.
 
+Activation (FR-16): the heating window is (start, target) with a
+closed start and an open end; the heater duty is on inside the
+window, off outside it; an unreachable target yields no window
+and the heater stays off. Validation protocol: a building_sim run
+whose thermostat setpoint schedule (window_start, target, boost
+setpoint; 0 outside) reproduces the window must show the heater
+off before the start, on inside, off after the target, and the
+comfort temperature at the target hour; the Euler lag (dt well
+below C/g) is absorbed by the margin.
+
 Calibration fits C and G by 2x2 least squares on the
 forward-Euler residual of a recorded history (samples
 (t_k, T_k, Text_k, on_k) at constant cadence h):
