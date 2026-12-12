@@ -65,7 +65,6 @@ class TestShouldHeat(unittest.TestCase):
         )
 
     def test_boundaries(self):
-        from datetime import datetime
         self.assertTrue(core.should_heat(self.window, self.window[0]))
         self.assertFalse(core.should_heat(self.window, self.window[1]))
 
