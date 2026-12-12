@@ -6,7 +6,6 @@ import os
 import sys
 import unittest
 
-
 _CORE = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     "custom_components",
@@ -25,7 +24,6 @@ MODEL = RoomModel(c_j_per_k=600_000.0, g_w_per_k=15.0, power_w=1375.0)
 class TestResponse(unittest.TestCase):
     def test_matches_small_step_euler(self):
         """The analytic response tracks a 1 s forward-Euler rollout."""
-        eq = 5.0 + MODEL.equilibrium_rise_c
         temp = 5.0
         ext = 5.0
         h = 1.0

@@ -7,7 +7,6 @@ import os
 import py_compile
 import sys
 import unittest
-
 from datetime import datetime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

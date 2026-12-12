@@ -7,7 +7,6 @@ import os
 import sys
 import unittest
 
-
 _CORE = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     "custom_components",
