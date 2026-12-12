@@ -1,0 +1,123 @@
+# Algorithm notes
+
+The equations, the constants and the assumptions behind them.
+Everything here is implemented in `building_sim/physics.py` and
+`building_sim/simulate.py`; the DPE mapping is in
+`building_sim/audit_import.py`.
+
+## Integration
+
+Explicit Euler with a fixed step dt (60 s in the office
+scenarios, 30 s in the humidity scenario):
+
+    T(t+dt) = T(t) + dt * P(t) / C
+    x(t+dt) = x(t) + dt * dx/dt
+
+P(t) sums the heater power, the solar gains, the conductive
+flows g*(T_other - T) of every interface and nothing else. The
+state is the temperature and humidity ratio per volume. dt must
+stay well below the smallest time constant C/g of the model; the
+scenarios were checked for dt-stability (halving dt changes the
+36 h office energy by less than 1 %).
+
+## Interface blending (FR-2)
+
+An interface carries a closed and an open value for the
+conductance g (W/K) and the air flow q (m3/h). With the open
+fraction s in 0..1:
+
+    g(s) = g_closed + s * (g_open - g_closed)
+    q(s) = q_closed + s * (q_open - q_closed)   [converted to m3/s]
+
+The humidity transport through an interface is q/V * (x_other -
+x), with V the air volume of the volume being updated.
+
+## Saturation and humidity ratio (FR-5)
+
+Alduchov-Eskridge coefficients of the Magnus form:
+
+    es(T) = 610.94 * exp(17.625*T / (T + 243.04))   [Pa]
+
+accuracy about 0.3 % over the building range (-40..+50 C). The
+humidity ratio (g/kg) at standard pressure p = 101325 Pa:
+
+    x = 1000 * 0.622 * e / (p - e)   with e = RH * es(T)
+
+and the inverse for the sensors:
+
+    e = (x/1000) * p / (0.622 + x/1000),  RH = e / es(T)
+
+The air mass holding x is 1.2 kg/m3 (AIR_DENSITY).
+
+## Solar geometry (FR-3)
+
+Simplified solar position for the latitude lat, the day of the
+year d and the local hour h:
+
+    declination = 23.44 * sin(2*pi*(284+d)/365)   [deg, Cooper]
+    hour angle   = 15 * (h - 12)                  [deg]
+    sin(alt)     = sin(lat) sin(dec) + cos(lat) cos(dec) cos(H)
+    azimuth      = acos((sin(dec) - sin(alt) sin(lat))
+                        / (cos(alt) cos(lat)))
+                  measured from North, clockwise; 360 - az in the
+                  afternoon
+
+Flat horizon, no refraction: good enough for wall-level gains,
+not for shading masks or sunrise timing to the minute.
+
+Beam irradiance with the Meinel air-mass attenuation:
+
+    DNI = 1353 * 0.7**(AM**0.678) * clearness
+    AM  = 1 / sin(alt)
+
+On a vertical wall facing plane_azimuth:
+
+    beam    = DNI * max(0, cos(alt) * cos(az - plane_azimuth))
+    diffuse = 0.1 * 1361 * sin(alt)
+    plane   = beam + 0.5 * diffuse
+
+The gain entering the volume is plane * surface * g_value *
+shade_factor. The clearness factor (0..1) scales the beam only.
+
+## Discrete control (FR-4, FR-6)
+
+Per step, in order: events, then sensor sampling at interval
+multiples, then thermostats acting on the last sample, then power
+flows, then the Euler step. A thermostat switches its heater on
+when sampled < setpoint - hysteresis/2 and off when sampled >
+setpoint + hysteresis/2. The one-step delay between the physical
+temperature and the acted-upon sample is the point of FR-6: it is
+what makes the fixed-start office arrive cold at 09:15.
+
+## Moisture balance (FR-5)
+
+    dx/dt = source/(3600 * 1.2 * V)
+          + sum over interfaces: q/V * (x_other - x)
+
+No condensation sink: in a cold unheated volume with a source,
+the relative humidity can exceed 100 % (supersaturation). This is
+a documented out-of-scope limitation, not a bug.
+
+## DPE import mapping (FR-9, best effort)
+
+- every element carrying u_value and surface contributes
+  u*surface to the envelope UA
+- orientation 1..8 maps to azimuth 0, 45, 90, ..., 315 deg
+  (N, NE, E, SE, S, SO, O, NO clockwise). This mapping is an
+  ASSUMPTION: it matches the common French audit convention but
+  the standard does not fix the clockwise order unambiguously.
+  Every mapped element is reported in the warnings.
+- baie elements become apertures; sw maps to the glazing g_value
+  (default 0.6 when absent)
+- capacity: 400 kJ/K per m2 of habitable surface, envelope
+  surface as the fallback (warned)
+- exterior: constant 7 C / 6 g/kg default (warned); no heater,
+  sensor or thermostat is created
+
+## Known limitations
+
+- no radiation exchange between interior volumes (only the
+  conductive interface term)
+- no wind-driven infiltration: q is a schedule/state property
+- no thermal stratification within a volume
+- the Euler step is first order; keep dt well below C/g

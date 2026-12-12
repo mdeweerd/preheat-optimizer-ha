@@ -1,0 +1,38 @@
+# MANIFEST
+
+One row per file, updated in the same commit as any file addition,
+deletion or move (enforced by the harness).
+
+| File | Role |
+| ---- | ---- |
+| `.agents/skills/building-thermal-sim/SKILL.md` | project skill: working conventions for this repository. |
+| `.ci/lint.yml` | GitLab CI lint job: harness, ruff, pre-commit. |
+| `.ci/test.yml` | GitLab CI test job: Python 3.10/3.12 matrix, staged launcher. |
+| `.github/workflows/lint.yml` | GitHub mirror lint workflow. |
+| `.github/workflows/test.yml` | GitHub mirror test workflow. |
+| `.gitignore` | ignores Python, coverage and CSV artifacts. |
+| `.gitlab-ci.yml` | root CI file: stages and includes only. |
+| `.pre-commit-config.yaml` | fast per-commit hooks; heavy checks stay in CI. |
+| `LICENSE` | MIT license. |
+| `MANIFEST.md` | this file manifest. |
+| `PLAN.md` | phasing with acceptance lines and Done paragraphs. |
+| `README.md` | overview, usage, scenarios, development, limitations. |
+| `TODO.md` | steps in progress only. |
+| `build.sh` | one-command local mirror of the CI pipeline. |
+| `building_sim/__init__.py` | package exports. |
+| `building_sim/audit_import.py` | custom XML, DPE XML and JSON scenario importers (FR-9). |
+| `building_sim/model.py` | validated data model: volumes, interfaces, apertures, devices (FR-1, FR-2, FR-8). |
+| `building_sim/physics.py` | Magnus humidity, solar geometry, Meinel irradiance (FR-3, FR-5). |
+| `building_sim/run.py` | CLI: --list/--scenario/--json/--custom-xml/--dpe-xml/--csv (FR-9). |
+| `building_sim/scenarios.py` | six reference scenario builders and registry (FR-8). |
+| `building_sim/simulate.py` | Euler loop: discrete sensors, bang-bang control, events, moisture (FR-4..FR-7). |
+| `docs/ALGORITHM.md` | equations, constants and assumptions. |
+| `docs/SPECIFICATION.md` | numbered functional and non-functional requirements; out of scope. |
+| `pyproject.toml` | package metadata, ruff and coverage configuration. |
+| `scenarios/two_rooms.json` | shipped JSON scenario (FR-9 acceptance). |
+| `scripts/run-tests.sh` | staged local test launcher mirroring the CI jobs. |
+| `tests/test_import.py` | importer tests: custom XML, DPE XML, JSON scenario. |
+| `tests/test_physics.py` | Magnus and solar geometry tests. |
+| `tests/test_scenarios.py` | per-scenario smoke tests and CLI tests. |
+| `tests/test_simulate.py` | simulation tests: energy, discrete control, moisture, events, validation. |
+| `tools/building_sim_check/harness.py` | structural harness: manifest coverage, required files, JSON and Python checks, selftest. |

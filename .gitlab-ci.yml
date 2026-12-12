@@ -1,0 +1,8 @@
+# Root CI file: stages and includes only; jobs live in .ci/*.yml
+stages:
+  - lint
+  - test
+
+include:
+  - local: '/.ci/lint.yml'
+  - local: '/.ci/test.yml'

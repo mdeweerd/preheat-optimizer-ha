@@ -1,0 +1,23 @@
+name: lint
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: install tools
+        run: pip install ruff==0.8.6 pre-commit==4.0.1
+      - name: structural harness
+        run: |
+          python3 tools/building_sim_check/harness.py --selftest
+          python3 tools/building_sim_check/harness.py
+      - name: ruff
+        run: ruff check .
+      - name: pre-commit
+        run: pre-commit run --all-files

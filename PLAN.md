@@ -1,0 +1,70 @@
+# PLAN
+
+Phase 0 exists so nothing else lands on sand. Acceptance lines
+close the test pass and the security pass of what the phase
+delivered.
+
+## Phase 0 - environment and scaffolding
+
+Specification, plan, TODO, manifest, structural harness with its
+selftest, staged local launcher mirroring the CI jobs, CI
+definition (GitLab), pre-commit hooks, license.
+
+Done - 2026-12-12: docs/SPECIFICATION.md (FR-1..FR-9, NFR-1..NFR-7,
+out of scope), MANIFEST.md enforced by tools/building_sim_check/
+harness.py (selftest included in run-tests.sh stage 1 and in the CI
+lint job), scripts/run-tests.sh staged launcher, build.sh mirror,
+.gitlab-ci.yml + .ci/{lint,test}.yml, GitHub mirror workflows,
+.pre-commit-config.yaml, MIT LICENSE. Test pass: harness selftest
+green; security pass: stdlib only, no secret, no network access,
+inputs validated (NFR-7).
+
+## Phase 1 - core model and simulation (FR-1..FR-7)
+
+Data model with validation, physics helpers (Magnus humidity,
+solar geometry, Meinel irradiance), the Euler simulation loop
+with discrete sensors, thermostats, events and moisture.
+
+Done - 2026-12-12: building_sim/{model,physics,simulate}.py with
+the unit suite (tests/test_physics.py, tests/test_simulate.py):
+conservation, exponential decay, inter-volume equilibrium, state
+blending, discrete sample-and-hold control, hysteresis bounds,
+event application, moisture linearity and flush, validation
+failures. Deliberately left out: condensation sink (spec change
+would be needed), PID variant.
+
+## Phase 2 - scenarios, importers, CLI (FR-8, FR-9)
+
+Six reference scenarios on the Bezons office values, the custom
+XML / DPE / JSON importers, the CLI with --list/--scenario/
+--json/--custom-xml/--dpe-xml/--csv.
+
+Done - 2026-12-12: six scenarios (office fixed start, office
+computed lead, window open, door coupling, south shutters, bathroom
+humidity), importers with warnings, CLI with --list/--csv, all
+tested. The office scenarios reproduce the intended effects
+(comfort reached, window drop, coupling, free gains, flush).
+Test pass: 51 tests green; security pass: importers raise
+ValueError on malformed input (no partial building), no file
+write outside the explicit --csv path.
+
+## Phase 3 - preheat optimizer on the test environment (rebuild)
+
+The optimizer itself, on top of building_sim: compute the radiator
+lead time that reaches the setpoint exactly at the target hour,
+validated against the office scenarios in accelerated time, then
+the Home Assistant integration. The earlier optimizer phases were
+lost in an environment reset; this phase rebuilds them against a
+test environment that now exists.
+
+## Later / on demand
+
+- Mirror to GitHub: done, the test environment lives in
+  mdeweerd/preheat-optimizer-ha (owner-created repo; the GitHub
+  App connector cannot create repositories, 403).
+- Condensation sink (spec change, see out of scope).
+- EPW/weather-file exterior series.
+- PID thermostat variant for comparison studies.
+- Calibration helper: fit C and G from recorded histories
+  (companion of preheat-optimizer-ha FR-4).
+- Graphical output (matplotlib) behind an optional dependency.
