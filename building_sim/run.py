@@ -6,6 +6,8 @@
     python3 -m building_sim.run --custom-xml building.xml --duration 86400
     python3 -m building_sim.run --dpe-xml audit.xml --duration 86400
     python3 -m building_sim.run --scenario solar_shutters_day --csv out.csv
+    python3 -m building_sim.run --preheat-matrix
+    python3 -m building_sim.run --preheat-matrix --csv matrix.csv
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ import sys
 
 from .audit_import import import_custom_xml, import_dpe_xml, load_json_scenario
 from .model import Building
+from .preheat_matrix import matrix_csv, run_matrix
 from .scenarios import SCENARIOS
 from .simulate import Simulation
 
@@ -80,6 +83,9 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
                         help="run a custom XML building file")
     source.add_argument("--dpe-xml", metavar="PATH",
                         help="run a DPE audit XML file (best effort)")
+    source.add_argument("--preheat-matrix", action="store_true",
+                        help="run the ten-configuration preheat"
+                             " validation matrix (FR-17)")
     parser.add_argument("--duration", type=float, default=None,
                         help=f"simulation duration in s (scenario"
                              f" default otherwise, else {DAY_DEFAULT:.0f})")
@@ -98,6 +104,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{name}: {description}"
                   f" (default {duration_s / 3600.0:g} h,"
                   f" dt {dt_s:g} s)")
+        return 0
+    if args.preheat_matrix:
+        results = run_matrix()
+        for result in results:
+            print(result.summary_line())
+        if args.csv:
+            matrix_csv(results, args.csv)
         return 0
 
     building: Building

@@ -29,6 +29,14 @@ integration (config flow and lead-time sensor).
   start, on inside, comfort at the target hour, 2.7..3.2 kWh)
   is proven on a simulated run whose thermostat schedule
   reproduces the window
+- ten-configuration validation matrix (`python3 -m
+  building_sim.run --preheat-matrix`): rooms from 150 kJ/K to
+  2.5 MJ/K, initial interior temperatures 4..18 C, exterior
+  evolutions from a constant cold night to a cold wave, a warming
+  morning, a frost drop and a full day cycle; each simulated
+  closed-loop (window recomputed and heater commanded every
+  minute, like the switch), comfort reached at the target hour
+  within -1.5/+2.6 K; `--csv` exports every trajectory
 - Home Assistant integration: config flow (heater entity, room and
   exterior temperature sensors, target time, comfort temperature,
   power, capacity, loss, margin), options flow, a sensor entity

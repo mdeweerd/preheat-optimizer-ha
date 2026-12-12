@@ -147,6 +147,20 @@ the comfort temperature at the target hour (20.0..21.6 C for the
 office cold start) and consumes the expected energy (2.7..3.2
 kWh); the switch glue compiles.
 
+FR-17 Validation matrix. Ten configurations with different room
+parameters (C 150 kJ/K..2.5 MJ/K, G 6..40 W/K, P 600..3000 W),
+different initial interior temperatures (4..18 C) and different
+exterior temperature evolutions (constant cold, warming morning,
+warming day, cooling day, cold wave, frost drop, day cycle)
+exercise the closed-loop activation: the heater is commanded
+minute by minute from the recomputed preheat window, exactly as
+the switch does. Acceptance: every configuration keeps the
+heater off at the start, on just before the target, off after
+it, reaches the comfort temperature at the target hour within
+-1.5/+2.6 K and consumes 0.5..1.8 times the planned lead
+energy; the CLI runs the matrix and exports the trajectories
+(--preheat-matrix, --csv).
+
 ## Data model
 
 Volume (id, c_j_per_k, air_volume_m3, t_init_c, x_init_g_per_kg);
@@ -160,6 +174,9 @@ the above, latitude, day_of_year, clearness, label,
 moisture_sources). Units: SI, humidity ratio in g/kg, air flows in
 m3/h at the model level. Optimizer: RoomModel (c_j_per_k,
 g_w_per_k, power_w) with derived equilibrium_rise_c and tau_s.
+Validation matrix: MatrixConfig (id, C, G, P, t_init_c,
+ext_t_series, comfort_c, target hour and minute, margin_min,
+air_volume_m3).
 
 ## Non-functional requirements
 
@@ -198,8 +215,9 @@ repository (no HA runtime dependency in CI).
 ## Acceptance criteria summary
 
 The six scenarios run and demonstrate FR-1..FR-7; the optimizer
-core, calibration and activation pass FR-10..FR-12 and FR-16 and
-the building_sim comparisons of FR-15; the HA component structure
+core, calibration and activation pass FR-10..FR-12 and FR-16,
+the building_sim comparisons of FR-15 and the ten-configuration
+validation matrix of FR-17; the HA component structure
 satisfies FR-14; the test suite (unit + structural) is green on
 Python 3.10 and 3.12; the shipped JSON scenario and the two XML
 importers load, run and report their assumptions.

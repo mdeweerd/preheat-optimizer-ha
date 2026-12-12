@@ -89,6 +89,22 @@ the 5 C cold start, consumes 2.7..3.2 kWh. Test pass: 99 tests
 green (7 new); security pass: stdlib core, no secret, no
 network, unreachable targets never heat.
 
+## Phase 5 - validation matrix (FR-17)
+
+A simulation over ten configurations with different interior and
+exterior temperature evolutions, each closed-loop like the real
+switch: window recomputed and heater commanded every minute.
+
+Done - 2026-12-13: building_sim/preheat_matrix.py (MatrixConfig,
+run_config closed-loop minute by minute, default_configs: office
+cold wave, warm morning, small cold room, insulated slow, leaky,
+warm cooling day, night frost, big hall, fast room, office day
+cycle), CLI --preheat-matrix with --csv trajectories export, 4
+new tests (distinct evolutions, per-configuration comfort/energy
+acceptance with the summary lines printed for the CI log, CLI x2).
+103 tests green. Security pass: stdlib, no secret, no network,
+infeasible or never-activating configurations raise ValueError.
+
 ## Later / on demand
 
 - Mirror to GitHub: done, the test environment lives in

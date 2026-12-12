@@ -141,6 +141,19 @@ off before the start, on inside, off after the target, and the
 comfort temperature at the target hour; the Euler lag (dt well
 below C/g) is absorbed by the margin.
 
+Validation matrix (FR-17): ten configurations span the room sizes
+and climates (C 150 kJ/K..2.5 MJ/K, G 6..40 W/K, P 600..3000 W,
+initial interior 4..18 C, targets 06:45..10:30). Each is
+simulated closed-loop, minute by minute: the window is recomputed
+from the current room and exterior temperatures and the heater
+follows should_heat, which is what the HA switch does. Because the
+plan is recomputed instead of frozen, the pre-window decay of the
+room is absorbed: the switch-on happens when the recomputed start
+crosses the current time. The margin surfaces as an overshoot of
+at most P*margin/C plus the one-step Euler lag; the acceptance
+band is comfort -1.5/+2.6 K. The matrix runs from the CLI
+(--preheat-matrix, --csv exports the trajectories).
+
 Calibration fits C and G by 2x2 least squares on the
 forward-Euler residual of a recorded history (samples
 (t_k, T_k, Text_k, on_k) at constant cadence h):

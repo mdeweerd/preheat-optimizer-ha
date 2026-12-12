@@ -23,6 +23,7 @@ deletion or move (enforced by the harness).
 | `building_sim/audit_import.py` | custom XML, DPE XML and JSON scenario importers (FR-9). |
 | `building_sim/model.py` | validated data model: volumes, interfaces, apertures, devices (FR-1, FR-2, FR-8). |
 | `building_sim/physics.py` | Magnus humidity, solar geometry, Meinel irradiance (FR-3, FR-5). |
+| `building_sim/preheat_matrix.py` | ten-configuration preheat validation matrix, closed-loop activation, CLI export (FR-17). |
 | `building_sim/run.py` | CLI: --list/--scenario/--json/--custom-xml/--dpe-xml/--csv (FR-9). |
 | `building_sim/scenarios.py` | six reference scenario builders and registry (FR-8). |
 | `building_sim/simulate.py` | Euler loop: discrete sensors, bang-bang control, events, moisture (FR-4..FR-7). |
@@ -43,6 +44,7 @@ deletion or move (enforced by the harness).
 | `tests/test_preheat_activation.py` | preheat window and heater duty tests, including a simulated activation run (FR-16). |
 | `tests/test_preheat_calibration.py` | least-squares calibration tests, including recovery from a building_sim history (FR-12, FR-15). |
 | `tests/test_preheat_core.py` | room model, lead time and start time tests (FR-10, FR-11, FR-13). |
+| `tests/test_preheat_matrix.py` | matrix acceptance tests: ten configurations, comfort at target, CLI (FR-17). |
 | `tests/test_preheat_validation.py` | optimizer-vs-simulation validation and component structure tests (FR-14, FR-15). |
 | `tests/test_scenarios.py` | per-scenario smoke tests and CLI tests. |
 | `tests/test_simulate.py` | simulation tests: energy, discrete control, moisture, events, validation. |
