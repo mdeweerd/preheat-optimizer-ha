@@ -7,7 +7,8 @@ Assistant switch commands the heater: every minute the preheat
 window is recomputed from the current room and exterior
 temperatures and the heater is switched accordingly. The result
 records the interior and exterior trajectories, the activation
-time, the comfort temperature at the target hour and the energy.
+time, the minute comfort is first reached, the comfort temperature
+at the target hour and the energy.
 
 The optimizer core is loaded by file path because the HA package
 __init__ imports homeassistant while the core does not (NFR-8).
@@ -88,6 +89,7 @@ class MatrixResult:
     plan_start_s: float
     first_on_s: float
     target_idx: int
+    comfort_idx: int | None
     comfort_at_target: float
     energy_kwh: float
     times: list[float]
@@ -98,12 +100,20 @@ class MatrixResult:
     def summary_line(self) -> str:
         """One-line summary for reports and CI logs."""
         config = self.config
+        comfort_min = (
+            f"{self.comfort_idx * DT_S / 60.0:.0f}"
+            if self.comfort_idx is not None
+            else "never"
+        )
         return (
             f"{config.id}: T0={config.t_init_c:g} C, ext "
             f"{self.exts[0]:.1f}->"
             f"{self.exts[self.target_idx]:.1f} C, "
             f"lead={self.lead_s:.0f} s, on at "
             f"{self.first_on_s / 60.0:.0f} min, "
+            f"comfort at {comfort_min} min "
+            f"(target {self.target_idx}, "
+            f"margin {config.margin_min:g}), "
             f"T@target={self.comfort_at_target:.2f} C "
             f"(comfort {config.comfort_c:g}), "
             f"energy={self.energy_kwh:.2f} kWh"
@@ -202,6 +212,13 @@ def run_config(config: MatrixConfig) -> MatrixResult:
             f"matrix config {config.id!r} never activates the heater"
         )
     target_idx = int(config.target_s() // DT_S)
+    comfort_idx = next(
+        (
+            i for i, temp in enumerate(temps)
+            if temp >= config.comfort_c
+        ),
+        None,
+    )
     energy_kwh = (
         config.power_w * DT_S * sum(heater_on) / 3_600_000.0
     )
@@ -211,6 +228,7 @@ def run_config(config: MatrixConfig) -> MatrixResult:
         plan_start_s=(window[0] - base).total_seconds(),
         first_on_s=first_on * DT_S,
         target_idx=target_idx,
+        comfort_idx=comfort_idx,
         comfort_at_target=temps[target_idx],
         energy_kwh=energy_kwh,
         times=times,

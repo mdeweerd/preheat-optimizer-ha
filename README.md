@@ -36,7 +36,10 @@ integration (config flow and lead-time sensor).
   morning, a frost drop and a full day cycle; each simulated
   closed-loop (window recomputed and heater commanded every
   minute, like the switch), comfort reached at the target hour
-  within -1.5/+2.6 K; `--csv` exports every trajectory
+  within -1.5/+2.6 K and first crossed between the target minus
+  the margin (plus a 2-minute tolerance) and the target itself:
+  the preheat starts on time, never too early, never late;
+  `--csv` exports every trajectory
 - Home Assistant integration: config flow (heater entity, room and
   exterior temperature sensors, target time, comfort temperature,
   power, capacity, loss, margin), options flow, a sensor entity

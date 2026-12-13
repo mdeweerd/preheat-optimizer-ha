@@ -105,6 +105,14 @@ acceptance with the summary lines printed for the CI log, CLI x2).
 103 tests green. Security pass: stdlib, no secret, no network,
 infeasible or never-activating configurations raise ValueError.
 
+Crossing-time acceptance added 2026-12-13: run_config records the
+first minute at or above the comfort temperature (comfort_idx,
+printed in the summary line with the target minute and margin)
+and every configuration must cross comfort no earlier than
+target - margin - 2 min and no later than the target hour: the
+preheat starts on time, never so early that comfort arrives
+before the margin window, above all never late.
+
 ## Later / on demand
 
 - Mirror to GitHub: done, the test environment lives in

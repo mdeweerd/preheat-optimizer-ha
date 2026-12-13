@@ -51,8 +51,8 @@ The air mass holding x is 1.2 kg/m3 (AIR_DENSITY).
 
 ## Solar geometry (FR-3)
 
-Simplified solar position for the latitude lat, the day of the
-year d and the local hour h:
+Simplified solar position for the latitude lat, the day of
+the year d and the local hour h:
 
     declination = 23.44 * sin(2*pi*(284+d)/365)   [deg, Cooper]
     hour angle   = 15 * (h - 12)                  [deg]
@@ -149,10 +149,22 @@ from the current room and exterior temperatures and the heater
 follows should_heat, which is what the HA switch does. Because the
 plan is recomputed instead of frozen, the pre-window decay of the
 room is absorbed: the switch-on happens when the recomputed start
-crosses the current time. The margin surfaces as an overshoot of
-at most P*margin/C plus the one-step Euler lag; the acceptance
-band is comfort -1.5/+2.6 K. The matrix runs from the CLI
-(--preheat-matrix, --csv exports the trajectories).
+crosses the current time. The recomputation tracks the trajectory
+that crosses comfort at target minus margin: a room running ahead
+of the plan sees its recomputed window start fall after the
+current time and the heater pauses, a room running behind keeps
+the start in the past and the heater stays on. The crossing of
+the comfort temperature is therefore pinned just before the
+target; the acceptance bounds it to target - margin - 2 min ..
+target (the 2 minutes absorb the 60 s step discretization and
+the one-step Euler lag), which is the on-time contract: never
+late, never earlier than the margin allows. Once comfort is
+crossed, the lead is 0, the recomputed start stays at target -
+margin and the heater keeps running until the target hour, so
+the margin surfaces as an overshoot of at most P*margin/C plus
+the one-step Euler lag; the acceptance band is comfort
+-1.5/+2.6 K. The matrix runs from the CLI (--preheat-matrix,
+--csv exports the trajectories).
 
 Calibration fits C and G by 2x2 least squares on the
 forward-Euler residual of a recorded history (samples

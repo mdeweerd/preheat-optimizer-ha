@@ -156,13 +156,17 @@ exercise the closed-loop activation: the heater is commanded
 minute by minute from the recomputed preheat window, exactly as
 the switch does. Acceptance: every configuration keeps the
 heater off at the start, on just before the target, off after
-it, reaches the comfort temperature at the target hour within
--1.5/+2.6 K and consumes 0.5..2.5 times the planned lead
-energy (the actual energy legitimately exceeds the plan when
-the room has decayed below the planned trajectory before the
-window, which the closed-loop controller compensates); the CLI
-runs the matrix and exports the trajectories (--preheat-matrix,
---csv).
+it, first crosses the comfort temperature no earlier than the
+target hour minus the margin minus 2 minutes and no later than
+the target hour itself (the preheat starts on time: never so
+early that comfort arrives before the margin window, never late
+- the 2 minutes absorb the 60 s step discretization), reaches
+the comfort temperature at the target hour within -1.5/+2.6 K
+and consumes 0.5..2.5 times the planned lead energy (the actual
+energy legitimately exceeds the plan when the room has decayed
+below the planned trajectory before the window, which the
+closed-loop controller compensates); the CLI runs the matrix
+and exports the trajectories (--preheat-matrix, --csv).
 
 ## Data model
 
@@ -179,7 +183,8 @@ m3/h at the model level. Optimizer: RoomModel (c_j_per_k,
 g_w_per_k, power_w) with derived equilibrium_rise_c and tau_s.
 Validation matrix: MatrixConfig (id, C, G, P, t_init_c,
 ext_t_series, comfort_c, target hour and minute, margin_min,
-air_volume_m3).
+air_volume_m3); MatrixResult adds the minute comfort is first
+reached (comfort_idx).
 
 ## Non-functional requirements
 

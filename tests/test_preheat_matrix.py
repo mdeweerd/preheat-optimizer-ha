@@ -13,6 +13,7 @@ from building_sim.preheat_matrix import (
 COMFORT_TOLERANCE_K = 1.5
 OVERSHOOT_LIMIT_K = 2.6
 ENERGY_MAX_FACTOR = 2.5
+EARLY_TOLERANCE_MIN = 2
 
 
 class TestMatrixConfigs(unittest.TestCase):
@@ -28,8 +29,11 @@ class TestMatrixConfigs(unittest.TestCase):
 
     def test_every_config_reaches_comfort_at_target(self) -> None:
         """Closed-loop activation: heater off at the start, on
-        before the target, off after it, comfort reached at the
-        target hour, bounded energy (FR-17)."""
+        before the target, off after it, comfort first reached
+        between the target minus the margin (minus a 2-minute
+        discretization tolerance) and the target hour itself
+        (started on time: never too early, never late) and
+        bounded energy (FR-17)."""
         for result in run_matrix():
             config = result.config
             with self.subTest(config.id):
@@ -41,6 +45,22 @@ class TestMatrixConfigs(unittest.TestCase):
                 self.assertLessEqual(
                     result.comfort_at_target,
                     config.comfort_c + OVERSHOOT_LIMIT_K,
+                )
+                self.assertIsNotNone(result.comfort_idx)
+                self.assertLessEqual(
+                    result.comfort_idx,
+                    result.target_idx,
+                    "comfort must be reached by the target hour, "
+                    "never later: the preheat must not start "
+                    "too late",
+                )
+                self.assertGreaterEqual(
+                    result.comfort_idx,
+                    result.target_idx - config.margin_min
+                    - EARLY_TOLERANCE_MIN,
+                    "comfort must not be reached more than the "
+                    "margin before the target: the preheat must "
+                    "not start too early",
                 )
                 self.assertFalse(result.heater_on[0])
                 self.assertTrue(
