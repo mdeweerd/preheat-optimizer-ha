@@ -57,14 +57,14 @@ if command -v ruff >/dev/null 2>&1; then
   (cd "$REPO_ROOT" && ruff check .) || die "ruff check failed"
 else
   log "ruff not installed: skipped (CI lint job runs it;"
-  log "  install: pipx install ruff==0.8.6)"
+  log "  install: pipx install ruff==0.17.7)"
 fi
 if command -v pre-commit >/dev/null 2>&1; then
   (cd "$REPO_ROOT" && pre-commit run --all-files) \
     || die "pre-commit run failed"
 else
   log "pre-commit not installed: skipped (CI lint job runs it;"
-  log "  install: pipx install pre-commit==4.0.1)"
+  log "  install: pipx install pre-commit==4.7.0)"
 fi
 
 log "done (all stages green)"

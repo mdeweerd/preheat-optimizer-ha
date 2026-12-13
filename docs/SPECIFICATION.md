@@ -15,7 +15,9 @@ simulator is generic and import-driven.
 
 Hard constraints:
 
-- Python 3.10+, standard library only, no platform dependency
+- Python 3.14.2+ (the range supported by Home Assistant 2026.12,
+  the target of the FR-14 component), standard library only, no
+  platform dependency
 - deterministic: same inputs, same outputs, no randomness
 - accelerated time: a 36 h scenario runs in well under a second
 
@@ -278,7 +280,7 @@ the building_sim comparisons of FR-15, the ten-configuration
 validation matrix of FR-17, the auto-calibration cycles of
 FR-18 and the self-contained HTML report of FR-19; the HA
 component structure satisfies FR-14; the test
-suite (unit + structural) is green on Python 3.10 and 3.12; the
+suite (unit + structural) is green on Python 3.14; the
 shipped JSON scenario and the two XML importers load, run and
 report their assumptions.
 

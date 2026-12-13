@@ -7,7 +7,7 @@ deletion or move (enforced by the harness).
 | ---- | ---- |
 | `.agents/skills/building-thermal-sim/SKILL.md` | project skill: working conventions for this repository. |
 | `.ci/lint.yml` | GitLab CI lint job: harness, ruff, pre-commit. |
-| `.ci/test.yml` | GitLab CI test job: Python 3.10/3.12 matrix, staged launcher. |
+| `.ci/test.yml` | GitLab CI test job: Python 3.14 matrix (Home Assistant 2026.12 range), staged launcher. |
 | `.github/workflows/lint.yml` | GitHub mirror lint workflow. |
 | `.github/workflows/test.yml` | GitHub mirror test workflow. |
 | `.gitignore` | ignores Python, coverage and CSV artifacts. |

@@ -34,14 +34,16 @@ repository.
   the optional host lint tools).
 - CI: .gitlab-ci.yml with the jobs in .ci/lint.yml (harness
   selftest, harness, ruff, pre-commit) and .ci/test.yml (Python
-  3.10/3.12 matrix); .github/workflows/ mirrors both for the GitHub
+  3.14 matrix); .github/workflows/ mirrors both for the GitHub
   copy.
 
 ## Pinned references
 
-- Python 3.10+ standard library only, at runtime and in the tests
-  (unittest, not pytest). Verified on 3.10 and 3.12.
-- ruff 0.8.6 (rules E, F, W, I, UP, B, SIM) and pre-commit 4.0.1;
+- Python 3.14+ standard library only, at runtime and in the tests
+  (unittest, not pytest); aligned with the versions supported by
+  Home Assistant 2026.12 (requires-python >= 3.14.2, Python 3.14
+  the only declared classifier). Verified on 3.14 in CI.
+- ruff 0.17.7 (rules E, F, W, I, UP, B, SIM) and pre-commit 4.7.0;
   pinned in .ci/lint.yml and .pre-commit-config.yaml.
 
 ## Commit discipline

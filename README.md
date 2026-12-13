@@ -95,7 +95,8 @@ integration (config flow and lead-time sensor).
 
 ## Install and run
 
-No dependencies; Python 3.10 or newer.
+No dependencies; Python 3.14.2 or newer (the range supported by
+Home Assistant 2026.12, the target of the component).
 
     python3 -m building_sim.run --list
     python3 -m building_sim.run --scenario office_fixed_start

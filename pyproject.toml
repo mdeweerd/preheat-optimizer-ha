@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Multi-volume building thermal simulator: inter-volume losses, variable interfaces, solar gains with shades, discrete sensors, accelerated-time scenarios, XML energy-audit import"
 readme = "README.md"
 license = { text = "MIT" }
-requires-python = ">=3.10"
+requires-python = ">=3.14.2"
 dependencies = []
 
 [project.scripts]
@@ -19,7 +19,7 @@ include = ["building_sim*"]
 
 [tool.ruff]
 line-length = 88
-target-version = "py310"
+target-version = "py314"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]

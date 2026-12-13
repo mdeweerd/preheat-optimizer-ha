@@ -179,6 +179,27 @@ the committed file, CLI write), 112 tests total. Security
 pass: stdlib, no network, no script tag, no secret, the page
 is static data only.
 
+## Maintenance - Python baseline aligned with Home Assistant 2026.12
+
+The CI Python versions move from the historical 3.10/3.12 pair to
+the range supported by Home Assistant 2026.12.1 (requires-python
+>= 3.14.2, Python 3.14 the only declared classifier): matrix
+["3.14"] in .ci/test.yml and .github/workflows/test.yml, the lint
+jobs on 3.14, requires-python ">=3.14.2" and the ruff target py314
+in pyproject.toml. The pinned lint tools move with the baseline:
+ruff 0.8.6 -> 0.17.7 and pre-commit 4.0.1 -> 4.7.0, in .ci/
+lint.yml, .github/workflows/lint.yml and .pre-commit-config.yaml.
+
+Done - 2026-12-13: twelve files (two GitLab CI jobs, two GitHub
+mirror workflows, the pre-commit config, pyproject, the
+SPECIFICATION hard constraint and acceptance line, the README
+run section, the MANIFEST .ci/test.yml row, the project skill
+pinned references, the scripts/run-tests.sh install hints, this
+plan). Test pass: CI only (no local test
+run), pipeline green on the 3.14 image with ruff 0.17.7 and
+pre-commit 4.7.0; security pass: toolchain pins and documentation
+only, no behavior change.
+
 ## Later / on demand
 
 - Mirror to GitHub: done, the test environment lives in
