@@ -276,7 +276,7 @@ class TestStressProfile(unittest.TestCase):
             self._night(config, day)
             for day in range(STRESS_START_DAY + 1, 21)
         ]
-        for colder, warmer in zip(nights, nights[1:]):
+        for colder, warmer in zip(nights, nights[1:], strict=False):
             self.assertLess(colder, warmer + 0.01)
             self.assertLessEqual(
                 abs(warmer - colder), 3.2,
