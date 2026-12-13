@@ -139,6 +139,20 @@ with the per-day lines printed for the CI log, CLI). 109 tests
 green. Security pass: stdlib, no secret, no network, the guards
 keep the previous model on any failed fit.
 
+Closed-loop carry fix 2026-12-13 (CI pipeline 7548): the first
+version of run_cycles never carried the room temperature inside
+the day loop, so the one-step run() reset the room to its daily
+initial temperature every minute and every calibration residual
+collapsed to zero (the nightly refit then correctly refused the
+non-physical fit and the model never moved off the typical
+values). The carry now updates the state each minute like the
+matrix loop; convergence measured in CI: office_like exact after
+one night (strict from startup 2), small_shop two nights (strict
+from startup 3, capacity clamp 600 -> 300 -> 250 kJ/K), big_hall
+three nights (strict from startup 4, clamp ladder 600 -> 1200 ->
+2400 -> 2500 kJ/K), comfort crossed 441/1101 min against the
+450/1110 targets on every converged day.
+
 ## Later / on demand
 
 - Mirror to GitHub: done, the test environment lives in

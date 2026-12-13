@@ -297,6 +297,11 @@ def run_cycles(config: LearningConfig) -> list[DayReport]:
                     evening_cross = cross
             prev_temp = new_temp
             prev_on = on
+            # Carry the room state into the next minute (the
+            # one-step run() re-reads t_init_c; without this the
+            # room resets to the day's initial temperature and
+            # every calibration residual collapses to zero).
+            temp = new_temp
         # Night: refit from the day's samples, guarded (FR-18).
         calib_ok = True
         try:
