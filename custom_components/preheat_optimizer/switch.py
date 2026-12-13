@@ -1,5 +1,6 @@
 """Preheat control switch (FR-16): command the heater entity on
-during the computed preheat window, off outside it."""
+during the computed preheat window, off outside it, following the
+auto-calibrated model when one exists (FR-18)."""
 
 from __future__ import annotations
 
@@ -30,13 +31,14 @@ from .const import (
     DOMAIN,
 )
 from .core import RoomModel, preheat_window, should_heat
-from .sensor import _next_target
+from .sensor import LEARNED_MODEL_KEY, _next_target
 
 
 class PreheatControlSwitch(SwitchEntity):
     """Turn the heater on for the window that reaches comfort at
     the target hour, recomputed on temperature changes and every
-    minute."""
+    minute, on the learned model when the sensor has calibrated
+    one (FR-18)."""
 
     _attr_name = "Preheat control"
     _attr_should_poll = False
@@ -56,6 +58,7 @@ class PreheatControlSwitch(SwitchEntity):
         self._target_hour = int(data[CONF_TARGET_HOUR])
         self._target_minute = int(data.get(CONF_TARGET_MINUTE, 15))
         self._margin_s = 60.0 * int(data.get(CONF_MARGIN_MIN, 10))
+        self._entry_id = entry.entry_id
         self._attr_unique_id = f"{entry.entry_id}_control"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
@@ -101,6 +104,13 @@ class PreheatControlSwitch(SwitchEntity):
         except ValueError:
             return None
 
+    def _learned_model(self) -> RoomModel | None:
+        """The auto-calibrated model when one exists (FR-18)."""
+        store = self.hass.data.get(DOMAIN, {}).get(self._entry_id)
+        if not store:
+            return None
+        return store.get(LEARNED_MODEL_KEY)
+
     def _apply(self) -> None:
         """Command the heater to follow the preheat window."""
         temp = self._state_c(self._temp_entity)
@@ -109,11 +119,12 @@ class PreheatControlSwitch(SwitchEntity):
         if temp is None or ext is None:
             self._attr_is_on = False
             return
+        model = self._learned_model() or self._model
         target = _next_target(
             now, self._target_hour, self._target_minute
         )
         window = preheat_window(
-            self._model, target, self._comfort_c, temp, ext,
+            model, target, self._comfort_c, temp, ext,
             self._margin_s,
         )
         active = should_heat(window, now)

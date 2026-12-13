@@ -187,6 +187,50 @@ run (setpoint 18 C, hysteresis 1 K, 60 s sensor), asserting
 recovery of C and G within 1 % (the residual equation is exactly
 the simulator's Euler step).
 
+## Auto-calibration (FR-18)
+
+The learner appends one sample per minute (time, room
+temperature, exterior temperature, heater duty) and refits C and
+G nightly on the last day of samples with the FR-12 residual,
+which is exactly the simulator's Euler step when only the heater
+and the exterior interface act on the room. Guards: a ValueError
+(too short, unsorted, unexcited, non-physical) keeps the previous
+model, and each parameter moves at most by a factor 2 per daily
+update, so one bad day cannot throw the model away and a very
+wrong typical start converges over a few days instead of jumping.
+
+The hold duty of the daily schedule is a bang-bang band: on
+below setpoint - h/2, off above setpoint + h/2, the previous
+state inside the band (core.hold_duty). The validation schedule
+runs two preheat targets a day (comfort at 07:30 and 18:30) plus
+three holds (comfort to 08:15, comfort - 2 K during the day,
+comfort to 22:00), free decay overnight: the holds both answer
+the occupancy question and excite the fit (the heater must be
+on and off inside the calibration window for the determinant to
+be non-degenerate).
+
+Convergence dynamics: the first startup runs on the typical
+model and can cross comfort late (optimistic model: too high an
+equilibrium or too short a time constant) or early (pessimistic
+model); the holds catch a late morning up to comfort within
+their segment. The first nightly refit already fits the exact
+Euler residuals of the day, so the remaining error comes from
+the drift clamp: with the typical start (C 600 kJ/K, G 15 W/K),
+one calibration converges a room within a factor 2 of typical,
+two or three the rooms further away. From the first strict
+startup (under 0.5 % lead error on the fixed reference state,
+comfort - 10 K to comfort at 5 C exterior) the crossings behave
+exactly like the FR-17 matrix: comfort crossed at target -
+margin, never late, never more than the margin early. The number
+of startups is the convergence metric, printed per case by the
+CLI (--preheat-learn).
+
+In Home Assistant the sensor records the samples (one per
+minute, heater duty from the configured heater entity), the
+nightly refit at 23:00 stores the learned model in hass.data and
+the switch prefers it over the configured one; the configured
+capacity and loss remain the starting point and the fallback.
+
 ## Known limitations
 
 - no radiation exchange between interior volumes (only the

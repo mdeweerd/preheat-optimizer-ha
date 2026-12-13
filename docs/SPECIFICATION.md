@@ -168,6 +168,31 @@ below the planned trajectory before the window, which the
 closed-loop controller compensates); the CLI runs the matrix
 and exports the trajectories (--preheat-matrix, --csv).
 
+FR-18 Auto-calibration (self-learning). The integration records
+a rolling history of (time, room temperature, exterior
+temperature, heater duty) at a one-minute cadence and, once per
+day, refits the capacity and loss from that history with the
+FR-12 least squares, guarded: a failed, unexcited or non-physical
+fit keeps the previous model, and each parameter moves at most
+by a factor 2 per daily update. The learned model replaces the
+configured one for the lead time, the start time and the
+activation duty; the configuration keeps providing the heater
+power and the typical starting values (C 600 kJ/K, G 15 W/K),
+so the first startup already anticipates. Acceptance: from a
+blank history and the typical starting values, a ten-cycle
+closed-loop simulation on three rooms with different true
+parameters (C 250 kJ/K..2.5 MJ/K, G 10..40 W/K, comfort 18..21
+C) following the daily schedule (comfort at 07:30, held to 08:15,
+setback at comfort - 2 K during the day, comfort at 18:30, held
+to 22:00, free decay overnight) converges: every nightly refit
+succeeds, the lead error on a fixed reference state falls under
+5 % within 3 calibrations and stays there, the model in use is
+strict (under 0.5 % error) within 4 startups, and from that
+startup on comfort is crossed no later than the target and no
+earlier than the margin plus 2 minutes at both targets; the
+convergence speed (number of startups) is printed per case; the
+CLI runs the cycles (--preheat-learn).
+
 ## Data model
 
 Volume (id, c_j_per_k, air_volume_m3, t_init_c, x_init_g_per_kg);
@@ -184,7 +209,11 @@ g_w_per_k, power_w) with derived equilibrium_rise_c and tau_s.
 Validation matrix: MatrixConfig (id, C, G, P, t_init_c,
 ext_t_series, comfort_c, target hour and minute, margin_min,
 air_volume_m3); MatrixResult adds the minute comfort is first
-reached (comfort_idx).
+reached (comfort_idx). Auto-calibration: history samples
+(t_s, T, Text, heater duty) at a 60 s cadence; LearningConfig
+(true room, exterior day profile, comfort, typical starting C
+and G, margin, days); DayReport (per-cycle model in use and
+learned, lead errors, comfort crossings, energy).
 
 ## Non-functional requirements
 
@@ -214,21 +243,23 @@ NFR-7 Validated inputs: the model and every importer reject
 malformed input with a ValueError naming the element, before any
 simulation runs.
 
-NFR-8 Pure core: the optimizer core (FR-10..FR-13) imports
-nothing outside the standard library, and the unit tests load it
-by file path without Home Assistant installed; the HA glue
-(manifest, config flow, sensor) is syntax-checked only in this
-repository (no HA runtime dependency in CI).
+NFR-8 Pure core: the optimizer core (FR-10..FR-13, FR-18 pure
+functions) imports nothing outside the standard library, and the
+unit tests load it by file path without Home Assistant installed;
+the HA glue (manifest, config flow, sensor, switch) is
+syntax-checked only in this repository (no HA runtime dependency
+in CI).
 
 ## Acceptance criteria summary
 
 The six scenarios run and demonstrate FR-1..FR-7; the optimizer
 core, calibration and activation pass FR-10..FR-12 and FR-16,
-the building_sim comparisons of FR-15 and the ten-configuration
-validation matrix of FR-17; the HA component structure
-satisfies FR-14; the test suite (unit + structural) is green on
-Python 3.10 and 3.12; the shipped JSON scenario and the two XML
-importers load, run and report their assumptions.
+the building_sim comparisons of FR-15, the ten-configuration
+validation matrix of FR-17 and the auto-calibration cycles of
+FR-18; the HA component structure satisfies FR-14; the test
+suite (unit + structural) is green on Python 3.10 and 3.12; the
+shipped JSON scenario and the two XML importers load, run and
+report their assumptions.
 
 ## Out of scope
 

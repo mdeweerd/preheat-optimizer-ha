@@ -113,6 +113,32 @@ target - margin - 2 min and no later than the target hour: the
 preheat starts on time, never so early that comfort arrives
 before the margin window, above all never late.
 
+## Phase 6 - auto-calibration (FR-18)
+
+The integration learns its room: a one-minute rolling history and
+a nightly guarded refit of C and G replace the configured typical
+values; ten-cycle simulations measure how many startups the
+convergence takes, on a daily schedule with two comfort targets
+(morning and evening) and a daytime setback.
+
+Done - 2026-12-13: core.hold_duty (bang-bang band with the
+previous state inside) and core.learn_model (nightly refit with
+the FR-12 guards plus a x2 drift clamp per parameter),
+building_sim/preheat_learning.py (three cases with true rooms
+250 kJ/K..2.5 MJ/K and 10..40 W/K, daily schedule comfort 07:30
+held to 08:15, setback comfort - 2 K, comfort 18:30 held to
+22:00, free overnight decay, one-minute closed loop, nightly
+refit on the day's samples, per-day reports with lead errors on a
+fixed reference state, comfort crossings and energy), HA glue
+wiring (the sensor records one sample per minute and recalibrates
+daily at 23:00, the learned model lands in hass.data and the
+switch prefers it; syntax-checked only, NFR-8), CLI
+--preheat-learn, 6 new tests (hold band x2, unexcited history
+keeps the previous model, drift clamp, ten-cycle convergence
+with the per-day lines printed for the CI log, CLI). 109 tests
+green. Security pass: stdlib, no secret, no network, the guards
+keep the previous model on any failed fit.
+
 ## Later / on demand
 
 - Mirror to GitHub: done, the test environment lives in

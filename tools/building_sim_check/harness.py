@@ -56,6 +56,7 @@ REQUIRED_FILES = (
     "building_sim/audit_import.py",
     "building_sim/model.py",
     "building_sim/physics.py",
+    "building_sim/preheat_learning.py",
     "building_sim/preheat_matrix.py",
     "building_sim/run.py",
     "building_sim/scenarios.py",
@@ -72,6 +73,7 @@ REQUIRED_FILES = (
     "tests/test_preheat_activation.py",
     "tests/test_preheat_calibration.py",
     "tests/test_preheat_core.py",
+    "tests/test_preheat_learning.py",
     "tests/test_preheat_matrix.py",
     "tests/test_preheat_validation.py",
     "tests/test_scenarios.py",
@@ -115,7 +117,8 @@ def check_manifest(root: Path) -> tuple:
         problems.append(
             "manifest: no MANIFEST.md at the root "
             "(one table row per file: backticked path, "
-            "short description)")
+            "short description)"
+        )
         return info, problems
     listed = []
     for line in read_text(manifest).splitlines():
@@ -132,7 +135,8 @@ def check_manifest(root: Path) -> tuple:
             f"manifest: MANIFEST.md lists {g}, which does not exist")
     info.append(
         f"manifest: {len(actual) - len(missing)}/{len(actual)}"
-        f" file(s) listed, {len(ghosts)} ghost entry(ies)")
+        f" file(s) listed, {len(ghosts)} ghost entry(ies)"
+    )
     return info, problems
 
 
@@ -207,7 +211,7 @@ def selftest() -> None:
         # a broken required file fails the project checks
         (root / "building_sim").mkdir()
         (root / "building_sim/model.py").write_text(
-            "def broken(:\n", encoding="utf-8")
+            "def broken(:\\n", encoding="utf-8")
         _, problems = run_checks(root)
         assert any("model.py" in p for p in problems), problems
         shutil.rmtree(root / "building_sim")

@@ -8,6 +8,7 @@
     python3 -m building_sim.run --scenario solar_shutters_day --csv out.csv
     python3 -m building_sim.run --preheat-matrix
     python3 -m building_sim.run --preheat-matrix --csv matrix.csv
+    python3 -m building_sim.run --preheat-learn
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import sys
 
 from .audit_import import import_custom_xml, import_dpe_xml, load_json_scenario
 from .model import Building
+from .preheat_learning import default_learning_configs, run_cycles
 from .preheat_matrix import matrix_csv, run_matrix
 from .scenarios import SCENARIOS
 from .simulate import Simulation
@@ -86,6 +88,10 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     source.add_argument("--preheat-matrix", action="store_true",
                         help="run the ten-configuration preheat"
                              " validation matrix (FR-17)")
+    source.add_argument("--preheat-learn", action="store_true",
+                        help="run the auto-calibration cycles:"
+                             " ten closed-loop days per case"
+                             " from typical values (FR-18)")
     parser.add_argument("--duration", type=float, default=None,
                         help=f"simulation duration in s (scenario"
                              f" default otherwise, else {DAY_DEFAULT:.0f})")
@@ -111,6 +117,16 @@ def main(argv: list[str] | None = None) -> int:
             print(result.summary_line())
         if args.csv:
             matrix_csv(results, args.csv)
+        return 0
+    if args.preheat_learn:
+        for config in default_learning_configs():
+            print(f"[learn] {config.id}: comfort"
+                  f" {config.comfort_c:g} C, true"
+                  f" C={config.c_j_per_k / 1000.0:g} kJ/K"
+                  f" G={config.g_w_per_k:g} W/K,"
+                  f" starts from C=600 kJ/K G=15 W/K")
+            for report in run_cycles(config):
+                print(f"[learn] {report.summary_line()}")
         return 0
 
     building: Building

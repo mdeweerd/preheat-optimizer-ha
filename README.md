@@ -17,10 +17,13 @@ integration (config flow and lead-time sensor).
 - `core.py` models the room as C*dT/dt = P - G*(T - Text):
   analytic response, lead time to comfort (0 when already warm,
   unreachable when the equilibrium is too low), heater start time
-  with a safety margin and midnight rollover, and least-squares
+  with a safety margin and midnight rollover, least-squares
   calibration of C and G from a recorded history (time, room and
-  exterior temperatures, heater duty); malformed or unexcited
-  histories raise ValueError
+  exterior temperatures, heater duty; malformed or unexcited
+  histories raise ValueError), a hold duty (bang-bang band with
+  the previous state inside) and a guarded nightly refit
+  (`learn_model`: a failed fit keeps the previous model, each
+  parameter moves at most x2 per day)
 - validated against the simulator: the analytic lead matches a
   simulated cold start within 2 % (about 2.0 h for the office,
   5 -> 20 C at 1375 W, C = 600 kJ/K, G = 15 W/K), the calibration
@@ -40,6 +43,17 @@ integration (config flow and lead-time sensor).
   the margin (plus a 2-minute tolerance) and the target itself:
   the preheat starts on time, never too early, never late;
   `--csv` exports every trajectory
+- auto-calibration (FR-18, `python3 -m building_sim.run
+  --preheat-learn`): the integration starts from typical values
+  (C = 600 kJ/K, G = 15 W/K) so the first startup still
+  anticipates, then learns its room from a one-minute rolling
+  history with a guarded nightly refit at 23:00; ten-cycle
+  closed-loop simulations with a daily schedule (comfort at
+  07:30 held to 08:15, setback at comfort - 2 K, comfort again at
+  18:30) show the lead error drops below 5 % within 3
+  calibrations and below 0.5 % within 4 startups for every
+  simulated room (250 kJ/K to 2.5 MJ/K), and comfort keeps
+  crossing on time at both targets from the first converged day
 - Home Assistant integration: config flow (heater entity, room and
   exterior temperature sensors, target time, comfort temperature,
   power, capacity, loss, margin), options flow, a sensor entity
@@ -47,8 +61,10 @@ integration (config flow and lead-time sensor).
   datetimes as attributes, and a control switch that commands the
   heater on during the preheat window and off outside it
   (recomputed on tracked temperature changes and every minute);
-  the glue is syntax-checked here, behavioural HA tests stay out of
-  this repository
+  the sensor records one temperature sample per minute and
+  refits the model nightly, the switch prefers the learned model
+  over the configured typical values; the glue is syntax-checked
+  here, behavioural HA tests stay out of this repository
 
 ## What the test environment models
 

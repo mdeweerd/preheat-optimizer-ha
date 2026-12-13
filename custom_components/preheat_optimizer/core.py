@@ -1,6 +1,6 @@
 """Core preheat computation: first-order room model, lead time,
 calibration from history (FR-10..FR-13), preheat activation
-window (FR-16).
+window (FR-16), guarded auto-calibration and hold duty (FR-18).
 
 Pure stdlib, no Home Assistant import (NFR-8): unit tests load this
 module by file path, the HA glue imports it as ``.core``.
@@ -117,6 +117,22 @@ def should_heat(
     return start <= now < end
 
 
+def hold_duty(
+    setpoint_c: float,
+    t_now_c: float,
+    hysteresis_k: float,
+    previous_on: bool,
+) -> bool:
+    """Heater duty of a bang-bang hold around setpoint_c (FR-18):
+    on below the lower band edge, off above the upper edge, the
+    previous state inside the band."""
+    if t_now_c < setpoint_c - hysteresis_k / 2.0:
+        return True
+    if t_now_c > setpoint_c + hysteresis_k / 2.0:
+        return False
+    return previous_on
+
+
 def calibrate(samples: list[tuple[float, float, float, float]],
               power_w: float) -> RoomModel:
     """Fit capacity and loss from a recorded history (FR-12).
@@ -171,5 +187,38 @@ def calibrate(samples: list[tuple[float, float, float, float]],
     return RoomModel(
         c_j_per_k=1.0 / inv_c,
         g_w_per_k=g_over_c / inv_c,
+        power_w=power_w,
+    )
+
+
+def learn_model(
+    samples: list[tuple[float, float, float, float]],
+    power_w: float,
+    previous: RoomModel,
+    max_drift: float = 2.0,
+) -> RoomModel:
+    """Guarded refit of C and G from a recorded history (FR-18).
+
+    Keeps the previous model when the history is too short,
+    unsorted, unexcited or non-physical (the FR-12 ValueError),
+    and clamps each parameter to at most max_drift times (or
+    1/max_drift times) its previous value, so one bad day cannot
+    throw the model away.
+    """
+    try:
+        fitted = calibrate(samples, power_w)
+    except ValueError:
+        return previous
+    c_j_per_k = min(
+        max(fitted.c_j_per_k, previous.c_j_per_k / max_drift),
+        previous.c_j_per_k * max_drift,
+    )
+    g_w_per_k = min(
+        max(fitted.g_w_per_k, previous.g_w_per_k / max_drift),
+        previous.g_w_per_k * max_drift,
+    )
+    return RoomModel(
+        c_j_per_k=c_j_per_k,
+        g_w_per_k=g_w_per_k,
         power_w=power_w,
     )
