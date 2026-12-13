@@ -9,6 +9,7 @@
     python3 -m building_sim.run --preheat-matrix
     python3 -m building_sim.run --preheat-matrix --csv matrix.csv
     python3 -m building_sim.run --preheat-learn
+    python3 -m building_sim.run --preheat-report results.html
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from .audit_import import import_custom_xml, import_dpe_xml, load_json_scenario
 from .model import Building
 from .preheat_learning import default_learning_configs, run_cycles
 from .preheat_matrix import matrix_csv, run_matrix
+from .report_html import DEFAULT_REPORT_PATH, render_learning_html
 from .scenarios import SCENARIOS
 from .simulate import Simulation
 
@@ -92,6 +94,12 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
                         help="run the auto-calibration cycles:"
                              " ten closed-loop days per case"
                              " from typical values (FR-18)")
+    source.add_argument("--preheat-report", nargs="?",
+                        const=DEFAULT_REPORT_PATH, metavar="PATH",
+                        help="write the self-contained HTML report"
+                             " of the learning simulations"
+                             " (default: "
+                             + DEFAULT_REPORT_PATH + ") (FR-19)")
     parser.add_argument("--duration", type=float, default=None,
                         help=f"simulation duration in s (scenario"
                              f" default otherwise, else {DAY_DEFAULT:.0f})")
@@ -127,6 +135,14 @@ def main(argv: list[str] | None = None) -> int:
                   f" starts from C=600 kJ/K G=15 W/K")
             for report in run_cycles(config):
                 print(f"[learn] {report.summary_line()}")
+        return 0
+    if args.preheat_report is not None:
+        html = render_learning_html()
+        with open(args.preheat_report, "w",
+                  encoding="utf-8") as handle:
+            handle.write(html)
+        print(f"[report] wrote {len(html)} bytes to"
+              f" {args.preheat_report}")
         return 0
 
     building: Building

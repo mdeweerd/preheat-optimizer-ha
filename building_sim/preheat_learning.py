@@ -13,6 +13,10 @@ model, each parameter moves at most by a factor 2).
 
 The optimizer core is loaded by file path because the HA package
 __init__ imports homeassistant while the core does not (NFR-8).
+
+run_cycles_traced() additionally returns the per-minute arrays of
+the requested days (desired setpoint, effective setpoint, measured
+temperature, heater and window state) for the FR-19 HTML report.
 """
 
 from __future__ import annotations
@@ -185,6 +189,165 @@ def _hold_setpoint(minute_of_day: int,
 def run_cycles(config: LearningConfig) -> list[DayReport]:
     """Simulate config.days closed-loop days, refitting the model
     every night from the day's history (FR-18)."""
+    reports, _ = _cycles_impl(config, ())
+    return reports
+
+
+def run_cycles_traced(
+    config: LearningConfig, trace_days
+) -> tuple[list[DayReport], dict[int, DayTrace]]:
+    """Same closed-loop simulation as run_cycles, also returning
+    the per-minute trace of the requested days: (reports,
+    {day: DayTrace}) for the HTML report (FR-19)."""
+    return _cycles_impl(config, tuple(sorted(trace_days)))
+
+
+@dataclass
+class DaySim:
+    """One simulated day: the samples for the nightly refit and
+    the per-minute arrays the report plots."""
+
+    samples: list[tuple[float, float, float, float]]
+    temps: list[float]
+    duty: list[bool]
+    in_window: list[bool]
+    desired_c: list[float | None]
+    effective_c: list[float | None]
+    exterior_c: list[float]
+    start_temp_c: float
+    morning_cross: int | None
+    evening_cross: int | None
+
+
+@dataclass
+class DayTrace:
+    """The per-minute arrays of one traced day (FR-19 report)."""
+
+    day: int
+    c_used: float
+    g_used: float
+    comfort_c: float
+    start_temp_c: float
+    temps: list[float]
+    duty: list[bool]
+    in_window: list[bool]
+    desired_c: list[float | None]
+    effective_c: list[float | None]
+    exterior_c: list[float]
+
+
+def _simulate_day(
+    config: LearningConfig,
+    model,
+    day: int,
+    start_temp_c: float,
+    start_on: bool,
+    exterior,
+    building,
+    sim,
+    ext_series,
+    heater,
+    volume,
+) -> tuple[DaySim, bool]:
+    """One minute-stepped closed-loop day with the given model;
+    returns the day arrays and the heater state at day end."""
+    base = datetime(2026, 12, 14)
+    steps_per_day = int(DAY_S // DT_S)
+    margin_s = config.margin_min * 60.0
+    samples: list[tuple[float, float, float, float]] = []
+    temps: list[float] = []
+    duty: list[bool] = []
+    in_window: list[bool] = []
+    desired_out: list[float | None] = []
+    effective_out: list[float | None] = []
+    exterior_out: list[float] = []
+    duty_sum = 0
+    morning_cross: int | None = None
+    evening_cross: int | None = None
+    temp = start_temp_c
+    prev_on = start_on
+    prev_temp = temp
+    for step in range(steps_per_day):
+        t = (day - 1) * DAY_S + step * DT_S
+        now = base + timedelta(seconds=t)
+        ext_now = exterior.t_at(t)
+        window_on = False
+        for hour, minute in ((MORNING_H, MORNING_MIN),
+                             (EVENING_H, EVENING_MIN)):
+            window = core.preheat_window(
+                model,
+                _next_occurrence(now, hour, minute),
+                config.comfort_c, temp, ext_now, margin_s,
+            )
+            if core.should_heat(window, now):
+                window_on = True
+                break
+        on = window_on
+        setpoint = _hold_setpoint(
+            _minute_of_day(now), config.comfort_c
+        )
+        if not on and setpoint is not None:
+            on = core.hold_duty(
+                setpoint, temp, HYSTERESIS_K, prev_on
+            )
+        heater.on = on
+        # A one-step run() restarts its clock at 0 and re-reads
+        # t_init_c: carry the room state through t_init_c and
+        # shift the exterior series so chunk-time 0 maps to
+        # global time t.
+        volume.t_init_c = temp
+        building.exterior.t_series = [
+            (t0 - t, value) for t0, value in ext_series
+        ]
+        result = sim.run()
+        new_temp = result.temps["room"][0]
+        samples.append(
+            (t, temp, ext_now, 1.0 if on else 0.0)
+        )
+        temps.append(new_temp)
+        duty.append(bool(on))
+        in_window.append(window_on)
+        desired_out.append(setpoint)
+        effective_out.append(
+            config.comfort_c if window_on else setpoint
+        )
+        exterior_out.append(ext_now)
+        duty_sum += 1 if on else 0
+        if prev_temp < config.comfort_c <= new_temp:
+            cross = step + 1
+            if cross < 15 * 60:
+                if morning_cross is None:
+                    morning_cross = cross
+            elif evening_cross is None:
+                evening_cross = cross
+        prev_temp = new_temp
+        prev_on = on
+        # Carry the room state into the next minute (the
+        # one-step run() re-reads t_init_c; without this the
+        # room resets to the day's initial temperature and
+        # every calibration residual collapses to zero).
+        temp = new_temp
+    return (
+        DaySim(
+            samples=samples,
+            temps=temps,
+            duty=duty,
+            in_window=in_window,
+            desired_c=desired_out,
+            effective_c=effective_out,
+            exterior_c=exterior_out,
+            start_temp_c=start_temp_c,
+            morning_cross=morning_cross,
+            evening_cross=evening_cross,
+        ),
+        prev_on,
+    )
+
+
+def _cycles_impl(
+    config: LearningConfig, trace_days
+) -> tuple[list[DayReport], dict[int, DayTrace]]:
+    """The shared core of run_cycles and run_cycles_traced."""
     ext_series = config.exterior_series()
     exterior = Exterior(
         t_series=list(ext_series),
@@ -230,87 +393,30 @@ def run_cycles(config: LearningConfig) -> list[DayReport]:
         g_w_per_k=config.initial_g_w_per_k,
         power_w=config.power_w,
     )
-    margin_s = config.margin_min * 60.0
     lead_true_s = config.reference_lead_s(true_model)
 
     heater = building.heaters[0]
     volume = building.volumes[0]
     sim = Simulation(building, dt_s=DT_S, duration_s=DT_S)
-    base = datetime(2026, 12, 14)
-    steps_per_day = int(DAY_S // DT_S)
     reports: list[DayReport] = []
+    traces: dict[int, DayTrace] = {}
     temp = config.comfort_c
     prev_on = False
     for day in range(1, config.days + 1):
-        samples: list[tuple[float, float, float, float]] = []
-        temps: list[float] = []
-        duty_sum = 0
-        morning_cross: int | None = None
-        evening_cross: int | None = None
-        prev_temp = temp
-        for step in range(steps_per_day):
-            t = (day - 1) * DAY_S + step * DT_S
-            now = base + timedelta(seconds=t)
-            ext_now = exterior.t_at(t)
-            window_on = False
-            for hour, minute in ((MORNING_H, MORNING_MIN),
-                                 (EVENING_H, EVENING_MIN)):
-                window = core.preheat_window(
-                    learned,
-                    _next_occurrence(now, hour, minute),
-                    config.comfort_c, temp, ext_now, margin_s,
-                )
-                if core.should_heat(window, now):
-                    window_on = True
-                    break
-            on = window_on
-            if not on:
-                setpoint = _hold_setpoint(
-                    _minute_of_day(now), config.comfort_c
-                )
-                if setpoint is not None:
-                    on = core.hold_duty(
-                        setpoint, temp, HYSTERESIS_K, prev_on
-                    )
-            heater.on = on
-            # A one-step run() restarts its clock at 0 and re-reads
-            # t_init_c: carry the room state through t_init_c and
-            # shift the exterior series so chunk-time 0 maps to
-            # global time t.
-            volume.t_init_c = temp
-            building.exterior.t_series = [
-                (t0 - t, value) for t0, value in ext_series
-            ]
-            result = sim.run()
-            new_temp = result.temps["room"][0]
-            samples.append(
-                (t, temp, ext_now, 1.0 if on else 0.0)
-            )
-            temps.append(new_temp)
-            duty_sum += 1 if on else 0
-            if prev_temp < config.comfort_c <= new_temp:
-                cross = step + 1
-                if cross < 15 * 60:
-                    if morning_cross is None:
-                        morning_cross = cross
-                elif evening_cross is None:
-                    evening_cross = cross
-            prev_temp = new_temp
-            prev_on = on
-            # Carry the room state into the next minute (the
-            # one-step run() re-reads t_init_c; without this the
-            # room resets to the day's initial temperature and
-            # every calibration residual collapses to zero).
-            temp = new_temp
+        day_sim, prev_on = _simulate_day(
+            config, learned, day, temp, prev_on, exterior,
+            building, sim, ext_series, heater, volume,
+        )
+        temp = day_sim.temps[-1]
         # Night: refit from the day's samples, guarded (FR-18).
         calib_ok = True
         try:
-            core.calibrate(samples, config.power_w)
+            core.calibrate(day_sim.samples, config.power_w)
         except ValueError:
             calib_ok = False
         model_used = learned
         learned = core.learn_model(
-            samples, config.power_w, learned, MAX_DRIFT
+            day_sim.samples, config.power_w, learned, MAX_DRIFT
         )
         lead_used = config.reference_lead_s(model_used)
         lead_learned = config.reference_lead_s(learned)
@@ -329,19 +435,32 @@ def run_cycles(config: LearningConfig) -> list[DayReport]:
                     100.0
                     * (lead_learned - lead_true_s) / lead_true_s
                 ),
-                morning_cross_min=morning_cross,
-                evening_cross_min=evening_cross,
+                morning_cross_min=day_sim.morning_cross,
+                evening_cross_min=day_sim.evening_cross,
                 t_at_morning_target=(
-                    temps[MORNING_H * 60 + MORNING_MIN - 1]
+                    day_sim.temps[MORNING_H * 60 + MORNING_MIN - 1]
                 ),
                 energy_kwh=(
-                    config.power_w * DT_S * duty_sum
+                    config.power_w * DT_S * sum(day_sim.duty)
                     / 3_600_000.0
                 ),
             )
         )
-        temp = temps[-1]
-    return reports
+        if day in trace_days:
+            traces[day] = DayTrace(
+                day=day,
+                c_used=model_used.c_j_per_k,
+                g_used=model_used.g_w_per_k,
+                comfort_c=config.comfort_c,
+                start_temp_c=day_sim.start_temp_c,
+                temps=day_sim.temps,
+                duty=day_sim.duty,
+                in_window=day_sim.in_window,
+                desired_c=day_sim.desired_c,
+                effective_c=day_sim.effective_c,
+                exterior_c=day_sim.exterior_c,
+            )
+    return reports, traces
 
 
 def default_learning_configs() -> list[LearningConfig]:

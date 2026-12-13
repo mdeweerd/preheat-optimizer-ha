@@ -193,6 +193,23 @@ earlier than the margin plus 2 minutes at both targets; the
 convergence speed (number of startups) is printed per case; the
 CLI runs the cycles (--preheat-learn).
 
+FR-19 Self-contained HTML report. The learning simulations of
+FR-18 are viewable as one self-contained HTML page: per case the
+first day (typical model) and the last day (learned model) are
+charted with the desired temperature (the daily schedule), the
+effective setpoint (comfort held from the start of the preheat
+window and during the hold segments, the reduced daytime
+setpoint, no setpoint overnight) and the measured room
+temperature, with the exterior temperature, the preheat windows
+and the two target hours as context. Acceptance: the page
+carries no external resource (styles and data inline, no network
+reference, it opens standalone in any browser); the CLI writes
+it (--preheat-report [path], default docs/
+preheat_learning_results.html); a unit test regenerates it from
+the simulations and the output is byte-identical to the
+committed file; a summary table lists the convergence numbers of
+every case.
+
 ## Data model
 
 Volume (id, c_j_per_k, air_volume_m3, t_init_c, x_init_g_per_kg);
@@ -213,7 +230,10 @@ reached (comfort_idx). Auto-calibration: history samples
 (t_s, T, Text, heater duty) at a 60 s cadence; LearningConfig
 (true room, exterior day profile, comfort, typical starting C
 and G, margin, days); DayReport (per-cycle model in use and
-learned, lead errors, comfort crossings, energy).
+learned, lead errors, comfort crossings, energy); DayTrace (the
+per-minute arrays of one traced day: desired and effective
+setpoint, measured temperature, exterior temperature, window
+and heater state).
 
 ## Non-functional requirements
 
@@ -255,8 +275,9 @@ in CI).
 The six scenarios run and demonstrate FR-1..FR-7; the optimizer
 core, calibration and activation pass FR-10..FR-12 and FR-16,
 the building_sim comparisons of FR-15, the ten-configuration
-validation matrix of FR-17 and the auto-calibration cycles of
-FR-18; the HA component structure satisfies FR-14; the test
+validation matrix of FR-17, the auto-calibration cycles of
+FR-18 and the self-contained HTML report of FR-19; the HA
+component structure satisfies FR-14; the test
 suite (unit + structural) is green on Python 3.10 and 3.12; the
 shipped JSON scenario and the two XML importers load, run and
 report their assumptions.
@@ -270,7 +291,8 @@ report their assumptions.
 - DPE conformance: the DPE import is a best-effort aggregation,
   not a claim against any audit standard
 - radiation exchange between interior volumes
-- graphical output (CSV only)
+- interactive dashboards: the HTML report of FR-19 is a static,
+  self-contained page (no scripting, no framework)
 - a running Home Assistant instance in CI: the HA glue is
   syntax-checked only; behavioural HA tests belong to a HA test
   harness, out of this repository

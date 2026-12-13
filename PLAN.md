@@ -153,6 +153,32 @@ three nights (strict from startup 4, clamp ladder 600 -> 1200 ->
 2400 -> 2500 kJ/K), comfort crossed 441/1101 min against the
 450/1110 targets on every converged day.
 
+## Phase 7 - self-contained HTML results page (FR-19)
+
+The learning simulations get a results page that opens in any
+browser without a server or external resources: the desired
+temperature (schedule), the effective preheat setpoint and the
+measured room temperature, per case on day 1 (typical model) and
+day 10 (learned model), with the exterior temperature, the
+preheat windows and the target hours as context, plus a
+convergence summary table.
+
+Done - 2026-12-13: building_sim/report_html.py (inline SVG
+charts, step paths for the setpoints, per-minute measured
+polyline, window bands, target markers, French caption per day
+from the DayReport), run_cycles_traced in
+building_sim/preheat_learning.py (the day loop extracted into
+_simulate_day unchanged, now also recording the desired and
+effective setpoints, the window and heater state and the
+exterior temperature per minute; run_cycles output verified
+identical to pipeline 7549), CLI --preheat-report (default
+docs/preheat_learning_results.html), the committed page
+(198651 bytes, 6 charts, zero external reference), 3 new tests
+(report self-contained, report regenerates byte-identical to
+the committed file, CLI write), 112 tests total. Security
+pass: stdlib, no network, no script tag, no secret, the page
+is static data only.
+
 ## Later / on demand
 
 - Mirror to GitHub: done, the test environment lives in

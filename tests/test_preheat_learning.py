@@ -1,6 +1,7 @@
 """Auto-calibration tests: hold duty and guarded refit (FR-18),
-and the ten-cycle convergence from typical values on three rooms
-with different true parameters."""
+the ten-cycle convergence from typical values on three rooms with
+different true parameters, and the self-contained HTML report of
+the cycles (FR-19)."""
 
 import importlib.util
 import os
@@ -161,6 +162,50 @@ class TestCliLearn(unittest.TestCase):
         from building_sim.run import main
 
         self.assertEqual(main(["--preheat-learn"]), 0)
+
+
+class TestHtmlReport(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        from building_sim.report_html import render_learning_html
+
+        cls.html = render_learning_html()
+
+    def test_self_contained(self) -> None:
+        """One static page, no external resource: styles and
+        data inline, no scripting (FR-19)."""
+        self.assertNotIn("http://", self.html)
+        self.assertNotIn("https://", self.html)
+        self.assertNotIn("src=", self.html)
+        self.assertNotIn("<script", self.html)
+        self.assertEqual(self.html.count("<svg"), 6)
+        self.assertIn("température souhaitée", self.html)
+        self.assertIn("consigne effective", self.html)
+        self.assertIn("température mesurée", self.html)
+
+    def test_matches_committed_page(self) -> None:
+        """The committed page regenerates byte for byte from the
+        simulations (FR-19)."""
+        path = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(
+                __file__))),
+            "docs",
+            "preheat_learning_results.html",
+        )
+        with open(path, encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), self.html)
+
+    def test_cli_preheat_report(self) -> None:
+        """The CLI writes the same page to any path (FR-19)."""
+        import tempfile
+
+        from building_sim.run import main
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "report.html")
+            self.assertEqual(main(["--preheat-report", out]), 0)
+            with open(out, encoding="utf-8") as handle:
+                self.assertEqual(handle.read(), self.html)
 
 
 if __name__ == "__main__":

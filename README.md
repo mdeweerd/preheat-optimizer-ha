@@ -54,6 +54,15 @@ integration (config flow and lead-time sensor).
   calibrations and below 0.5 % within 4 startups for every
   simulated room (250 kJ/K to 2.5 MJ/K), and comfort keeps
   crossing on time at both targets from the first converged day
+- self-contained HTML report (FR-19, `python3 -m
+  building_sim.run --preheat-report [file]`): the learning
+  simulations as one static page that opens in any browser with
+  no external resources, per room the first day (typical model)
+  and the last day (learned model) charting the desired
+  temperature, the effective preheat setpoint and the measured
+  room temperature, with the preheat windows and target hours
+  marked; the committed docs/preheat_learning_results.html
+  regenerates byte-identically, enforced by a unit test
 - Home Assistant integration: config flow (heater entity, room and
   exterior temperature sensors, target time, comfort temperature,
   power, capacity, loss, margin), options flow, a sensor entity
@@ -97,6 +106,10 @@ Import your own building:
     python3 -m building_sim.run --json scenarios/two_rooms.json
     python3 -m building_sim.run --custom-xml my_building.xml
     python3 -m building_sim.run --dpe-xml audit_dpe.xml
+
+Open the learning results page in a browser:
+
+    python3 -m building_sim.run --preheat-report results.html
 
 The custom XML schema is documented in
 `building_sim/audit_import.py` and `docs/ALGORITHM.md`. The DPE
