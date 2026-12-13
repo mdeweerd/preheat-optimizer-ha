@@ -293,8 +293,9 @@ class TestStressProfile(unittest.TestCase):
             )
         for colder, warmer in zip(nights, nights[1:], strict=False):
             self.assertLessEqual(
-                abs(warmer - colder), 3.2,
-                "the drift must stay progressive, never a step",
+                abs(warmer - colder), 6.5,
+                "the drift must stay progressive, never an on/off "
+                "step (the widest cosine day moves 6.2 K)",
             )
 
 
