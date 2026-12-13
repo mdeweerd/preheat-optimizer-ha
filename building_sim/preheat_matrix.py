@@ -117,6 +117,12 @@ def run_config(config: MatrixConfig) -> MatrixResult:
         t_series=list(config.ext_t_series),
         x_series=[(0.0, X_G_PER_KG), (86400.0, X_G_PER_KG)],
     )
+    # The controller reads the pristine series; the building gets
+    # its own object, shifted step by step in the loop below.
+    sim_exterior = Exterior(
+        t_series=list(config.ext_t_series),
+        x_series=[(0.0, X_G_PER_KG), (86400.0, X_G_PER_KG)],
+    )
     building = Building(
         volumes=[
             Volume(
@@ -137,7 +143,7 @@ def run_config(config: MatrixConfig) -> MatrixResult:
             )
         ],
         heaters=[Heater(id="h", volume="room", power_w=config.power_w)],
-        exterior=exterior,
+        exterior=sim_exterior,
     )
     model = core.RoomModel(
         c_j_per_k=config.c_j_per_k,
@@ -158,6 +164,7 @@ def run_config(config: MatrixConfig) -> MatrixResult:
     )
 
     heater = building.heaters[0]
+    volume = building.volumes[0]
     sim = Simulation(building, dt_s=DT_S, duration_s=DT_S)
     steps = int((config.target_s() + POST_TARGET_S) // DT_S)
     times: list[float] = []
@@ -174,6 +181,13 @@ def run_config(config: MatrixConfig) -> MatrixResult:
         )
         on = core.should_heat(win, now)
         heater.on = on
+        # A one-step run() restarts its clock at 0 and re-reads
+        # t_init_c: carry the room state through t_init_c and shift
+        # the exterior series so chunk-time 0 maps to global time t.
+        volume.t_init_c = temp_now
+        building.exterior.t_series = [
+            (t0 - t, value) for t0, value in config.ext_t_series
+        ]
         result = sim.run()
         times.append(t)
         temps.append(result.temps["room"][0])
