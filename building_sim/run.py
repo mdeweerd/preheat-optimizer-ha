@@ -94,7 +94,9 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
                         help="run the auto-calibration cycles:"
                              " twenty closed-loop days per case"
                              " over ten rooms, from typical"
-                             " values (FR-18, FR-20)")
+                             " values, with the maintained"
+                             " night setback (FR-18, FR-20,"
+                             " FR-21)")
     source.add_argument("--preheat-report", nargs="?",
                         const=DEFAULT_REPORT_PATH, metavar="PATH",
                         help="write the self-contained HTML report"

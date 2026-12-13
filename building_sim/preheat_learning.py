@@ -5,7 +5,10 @@ typical values.
 
 Daily schedule of every cycle: comfort reached at 07:30, held
 until 08:15, setback at comfort - 2 K during the day, comfort
-reached again at 18:30, held until 22:00, free decay overnight.
+reached again at 18:30, held until 22:00, night setback at
+comfort - 2 K maintained until the morning preheat (no free
+decay: an unheld night crashes the room and forces an
+oversized, overshooting morning preheat).
 The controller is the learned model: preheat windows for both
 targets recomputed every minute, plus bang-bang holds; every
 night the model is refit from the day's samples (FR-12 least
@@ -74,6 +77,7 @@ X_G_PER_KG = 4.0
 MAX_DRIFT = 2.0
 HYSTERESIS_K = 0.5
 DAY_S = 86_400.0
+# Reduced setpoint of the day and of the night, below comfort.
 DAY_SETBACK_K = 2.0
 REFERENCE_EXT_C = 5.0
 REFERENCE_SPAN_K = 10.0
@@ -262,6 +266,7 @@ class DayReport:
     morning_cross_min: int | None
     evening_cross_min: int | None
     t_at_morning_target: float
+    t_at_evening_target: float
     energy_kwh: float
 
     def summary_line(self) -> str:
@@ -282,6 +287,7 @@ class DayReport:
             f" (lead err {self.lead_err_used_pct:+.1f} %),"
             f" comfort at {morning} / {evening},"
             f" T@07:30={self.t_at_morning_target:.2f} C,"
+            f" T@18:30={self.t_at_evening_target:.2f} C,"
             f" {self.energy_kwh:.2f} kWh,"
             f" calib {'ok' if self.calib_ok else 'FAILED'}"
             f" -> C={self.c_learned / 1000.0:g} kJ/K"
@@ -305,8 +311,14 @@ def _next_occurrence(now: datetime, hour: int,
 
 
 def _hold_setpoint(minute_of_day: int,
-                   comfort_c: float) -> float | None:
-    """Setpoint of the active hold segment, None when free."""
+                   comfort_c: float) -> float:
+    """Schedule setpoint of the minute: comfort during the two
+    hold segments, comfort - DAY_SETBACK_K the rest of the day
+    and of the night. The night keeps the reduced setback, so
+    the room never decays free: a maintained night setpoint is
+    the realistic situation (an unheld night crashes the
+    temperature and forces an oversized, overshooting morning
+    preheat)."""
     morning = MORNING_H * 60 + MORNING_MIN
     morning_end = (MORNING_HOLD_END_H * 60
                    + MORNING_HOLD_END_MIN)
@@ -319,7 +331,7 @@ def _hold_setpoint(minute_of_day: int,
         return comfort_c - DAY_SETBACK_K
     if evening <= minute_of_day < evening_end:
         return comfort_c
-    return None
+    return comfort_c - DAY_SETBACK_K
 
 
 def run_cycles(config: LearningConfig) -> list[DayReport]:
@@ -380,6 +392,7 @@ def _simulate_day(
     start_temp_c: float,
     start_on: bool,
     start_heater: HeaterState,
+    engaged,
     exterior,
     building,
     sim,
@@ -389,7 +402,10 @@ def _simulate_day(
 ) -> tuple[DaySim, bool, HeaterState]:
     """One minute-stepped closed-loop day with the given model;
     returns the day arrays, the commanded state at day end and the
-    lagged heater delivery state (FR-20)."""
+    lagged heater delivery state (FR-20). The engaged dict carries
+    the preheat windows already started (FR-21): once a window has
+    opened the controller commits to it until its target, so a
+    biased refit cannot unstart a running preheat."""
     base = datetime(2026, 12, 14)
     steps_per_day = int(DAY_S // DT_S)
     margin_s = config.margin_min * 60.0
@@ -418,22 +434,38 @@ def _simulate_day(
         window_on = False
         for hour, minute in ((MORNING_H, MORNING_MIN),
                              (EVENING_H, EVENING_MIN)):
+            target = _next_occurrence(now, hour, minute)
+            # A started preheat runs to its target: the recomputed
+            # start moves with the rising room, so without this
+            # commitment the window flaps shut mid-preheat and a
+            # lagged heater stalls short of comfort (FR-21).
+            if (engaged.get((hour, minute)) == target
+                    and now < target):
+                window_on = True
+                break
             window = core.preheat_window(
                 model,
-                _next_occurrence(now, hour, minute),
+                target,
                 config.comfort_c, temp, ext_now, margin_s,
             )
             if core.should_heat(window, now):
+                engaged[(hour, minute)] = target
                 window_on = True
                 break
-        on = window_on
         setpoint = _hold_setpoint(
             _minute_of_day(now), config.comfort_c
         )
-        if not on and setpoint is not None:
-            on = core.hold_duty(
-                setpoint, temp, HYSTERESIS_K, prev_on
-            )
+        # Inside the window the effective setpoint is comfort and
+        # the duty follows the same bang-bang band as the holds:
+        # a real room thermostat cuts at the setpoint, so the
+        # preheat reaches comfort and plateaus there instead of
+        # running full power until the target (FR-18).
+        effective = (
+            config.comfort_c if window_on else setpoint
+        )
+        on = core.hold_duty(
+            effective, temp, HYSTERESIS_K, prev_on
+        )
         # The commanded duty drives the lagged delivery (FR-20);
         # the room sees the effective power, not the command.
         heater_state = _apply_heater(
@@ -463,13 +495,16 @@ def _simulate_day(
         duty.append(bool(on))
         in_window.append(window_on)
         desired_out.append(setpoint)
-        effective_out.append(
-            config.comfort_c if window_on else setpoint
-        )
+        effective_out.append(effective)
         exterior_out.append(ext_now)
         power_out.append(heater_state.p_eff_w)
         duty_sum += 1 if on else 0
-        if prev_temp < config.comfort_c <= new_temp:
+        # A crossing counts when the effective setpoint is comfort
+        # (preheat window or hold): a night-maintenance pulse can
+        # coast a lagged radiator through comfort on a mild night
+        # without any preheat running (FR-21).
+        if (effective == config.comfort_c
+                and prev_temp < config.comfort_c <= new_temp):
             cross = step + 1
             if cross < 15 * 60:
                 if morning_cross is None:
@@ -561,10 +596,14 @@ def _cycles_impl(
     temp = config.comfort_c
     prev_on = False
     heater_state = HeaterState()
+    # Preheat windows already started, keyed by (hour, minute):
+    # carried across the day boundaries (FR-21).
+    engaged: dict[tuple[int, int], datetime] = {}
     for day in range(1, config.days + 1):
         day_sim, prev_on, heater_state = _simulate_day(
             config, learned, day, temp, prev_on, heater_state,
-            exterior, building, sim, ext_series, heater, volume,
+            engaged, exterior, building, sim, ext_series,
+            heater, volume,
         )
         temp = day_sim.temps[-1]
         # Night: refit from the day's samples, guarded (FR-18).
@@ -598,6 +637,9 @@ def _cycles_impl(
                 evening_cross_min=day_sim.evening_cross,
                 t_at_morning_target=(
                     day_sim.temps[MORNING_H * 60 + MORNING_MIN - 1]
+                ),
+                t_at_evening_target=(
+                    day_sim.temps[EVENING_H * 60 + EVENING_MIN - 1]
                 ),
                 energy_kwh=(
                     DT_S * sum(day_sim.power_delivered)

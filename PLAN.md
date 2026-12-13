@@ -211,6 +211,39 @@ bounds; comfort is never crossed late after stabilization, the
 coldest nights start early. Security pass: stdlib, no network,
 no script tag, static data only.
 
+## Phase 9 - night setback, in-window band, committed window (FR-21)
+
+The daily schedule keeps a setpoint at all times: comfort during
+the two hold segments, comfort - 2 K everywhere else, night
+included. Inside a preheat window the effective setpoint is
+comfort under the same bang-bang band, and a started window is
+committed until its target hour. The FR-19 page states and
+charts the three rules.
+
+Done - 2026-12-13: building_sim/preheat_learning.py (_hold_setpoint
+returns the maintained comfort - 2 K setback at night instead
+of None, the in-window effective setpoint is comfort under
+hold_duty's hysteresis band, the engaged map commits a started
+window to its target datetime across minutes and day boundaries,
+a comfort crossing counts only at the comfort setpoint,
+DayReport gains t_at_evening_target), building_sim/report_html.py
+(intro, schedule and water-radiator paragraphs state the night
+setback, the committed window and the honest early/late
+profile; the setpoint curves carry the night), tests updated
+(schedule profile test, per-case earliness and lateness
+tolerances, per-case temperature band at both target hours,
+re-pinned convergence bounds; 120 tests), the committed page
+regenerated (294246 bytes, 10 charts, zero external reference),
+SPECIFICATION FR-18/FR-19/FR-20 wording and the FR-21 block,
+ALGORITHM schedule, controller rules and amplified-bias note.
+Emergent finding kept honest: the night setback cycling
+dominates the history of a slow water radiator, so the
+commanded-duty bias grows within the guarded bounds; early
+starts coast the stored heat above comfort on cold nights and
+the slowest radiators run a few minutes late on the mildest
+days. Security pass: stdlib, no network, no script tag, static
+data only.
+
 ## Maintenance - Python baseline aligned with Home Assistant 2026.12
 
 The CI Python versions move from the historical 3.10/3.12 pair to

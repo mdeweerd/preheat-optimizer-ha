@@ -10,7 +10,8 @@ timeline, showing
   - the desired temperature (the daily schedule),
   - the effective setpoint (comfort held from the start of the
     preheat window and during the hold segments, the reduced
-    daytime setpoint, no setpoint overnight),
+    day and night setpoint at comfort - 2 K the rest of the
+    time, FR-21),
   - the measured room temperature,
   - the exterior temperature for context,
 
@@ -567,8 +568,9 @@ def render_learning_html() -> str:
         " souhaitée</strong> (le planning), la <strong>consigne"
         " effective</strong> suivie par l'optimiseur (le confort"
         " dès l'ouverture de la fenêtre de préchauffage et"
-        " pendant les maintenances, la consigne réduite en"
-        " journée, aucune consigne la nuit) et la"
+        " pendant les maintenances, la consigne réduite à"
+        " confort - 2 K le reste du temps, nuit comprise) et"
+        " la"
         " <strong>température mesurée</strong> dans la pièce,"
         " avec la température extérieure en repère. Le jour 1"
         " part du modèle typique (C = 600 kJ/K, G = 15 W/K)."
@@ -579,11 +581,18 @@ def render_learning_html() -> str:
         " jour 20. Les courbes mesurée et extérieure sont"
         " échantillonnées à la résolution du graphique"
         f" ({SAMPLE_MIN} min) ; les marqueurs ronds placent"
-        " chaque franchissement exact du confort.</p>\n"
+        " chaque franchissement exact du confort, compté"
+        " uniquement quand la consigne effective est le"
+        " confort.</p>\n"
         "<p>Planning quotidien : confort à 07:30 maintenu jusqu'à"
         " 08:15, consigne réduite à confort - 2 K de 08:15 à"
         " 18:30, confort à nouveau à 18:30 maintenu jusqu'à 22:00,"
-        " décroissance libre la nuit. Les heures cibles sont"
+        " puis consigne réduite à confort - 2 K toute la nuit,"
+        " maintenue : la pièce ne décroît jamais librement, la"
+        " nuit est régulée comme le reste du jour (FR-21)."
+        " Une fenêtre de préchauffage démarrée va jusqu'à son"
+        " heure cible : le recalibrage ne peut pas fermer une"
+        " fenêtre en cours. Les heures cibles sont"
         " marquées par des traits verticaux, un jour sur la"
         " grille.</p>\n"
         "<p>Dix pièces, des radiateurs électriques (pleine"
@@ -595,7 +604,12 @@ def render_learning_html() -> str:
         " Les pièces électriques convergent vers le modèle"
         " exact ; les pièces à eau vivent avec un modèle biaisé"
         " qui les fait démarrer trop tôt les nuits les plus"
-        " froides, jamais en retard.</p>\n"
+        " froides, et la chaleur stockée d'un radiateur à eau"
+        " lent dépasse le confort après un démarrage avancé ;"
+        " les jours les plus doux, ces mêmes radiateurs"
+        " franchissent le confort avec quelques minutes de"
+        " retard, le préavis appris étant calé sur un régime"
+        " plus froid.</p>\n"
         '<ul class="legend">\n'
         '<li><span class="sw sw-desired"></span>température'
         " souhaitée (planning)</li>\n"

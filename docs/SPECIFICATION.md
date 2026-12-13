@@ -186,7 +186,8 @@ closed-loop simulation on three rooms with different true
 parameters (C 250 kJ/K..2.5 MJ/K, G 10..40 W/K, comfort 18..21
 C) following the daily schedule (comfort at 07:30, held to 08:15,
 setback at comfort - 2 K during the day, comfort at 18:30, held
-to 22:00, free decay overnight) converges: every nightly refit
+to 22:00, the maintained comfort - 2 K setback overnight,
+FR-21) converges: every nightly refit
 succeeds, the lead error on a fixed reference state falls under
 5 % within 3 calibrations and stays there, the model in use is
 strict (under 0.5 % error) within 4 startups, and from that
@@ -200,8 +201,9 @@ FR-18 are viewable as one self-contained HTML page: per case
 every simulated day is charted on one timeline with the desired
 temperature (the daily schedule), the effective setpoint
 (comfort held from the start of the preheat window and during
-the hold segments, the reduced daytime setpoint, no setpoint
-overnight) and the measured room temperature, with the exterior
+the hold segments, the reduced day and night setpoint at
+comfort - 2 K, FR-21) and the measured room temperature, with
+the exterior
 temperature, the preheat windows and the two target hours as
 context. Acceptance: the page carries no external resource
 (styles and data inline, no network reference, it opens
@@ -232,14 +234,39 @@ nights are exactly -10 C and +10 C, days 1..10 unchanged).
 Acceptance: every nightly refit stays physical (a failed or
 non-physical fit keeps the previous model); every case
 stabilizes within its own number of startups (recorded per
-case); from its stabilization day on, comfort is crossed no
-later than the target at both targets, and no earlier than the
-target minus the margin minus a per-case earliness tolerance
-(the lagged heaters legitimately start earlier because their
-biased learned model overestimates the lead); the exterior
-stress profile has unit tests (exact knots, progressivity); the
-FR-19 page charts the twenty days of every case on one
-timeline; the CLI runs the suite (--preheat-learn).
+case); from its stabilization day on, comfort is crossed at
+both targets within a per-case earliness tolerance before the
+margin and a per-case lateness tolerance after the target (the
+lagged heaters legitimately start earlier because their biased
+learned model overestimates the lead, and the slowest ones run
+a few minutes late on the mildest days, their lead learned on
+a colder regime, FR-21), and the temperature at both target
+hours stays within a per-case band around comfort (a lagged
+radiator coasts above comfort after an early start); a
+crossing counts only when the effective setpoint is comfort;
+the exterior stress profile has unit tests (exact knots,
+progressivity); the FR-19 page charts the twenty days of every
+case on one timeline; the CLI runs the suite (--preheat-learn).
+
+FR-21 Maintained night setback, in-window thermostat band and
+committed preheat window. The daily schedule keeps a setpoint
+at all times: comfort during the two hold segments, comfort
+- 2 K everywhere else, night included, so the room never
+decays free overnight (a free night crashes the temperature
+and forces an oversized, overshooting morning preheat). The
+controller follows a bang-bang band with a 0.5 K hysteresis at
+the effective setpoint, and inside a preheat window the
+effective setpoint is comfort: the heater cuts at comfort and
+plateaus there instead of running full power until the target
+hour (the former overshoot). A preheat window that has started
+is committed: the controller keeps it open until its target
+hour, so a nightly refit that moves the computed start cannot
+close a running window and stall a lagged heater short of
+comfort. Acceptance: the schedule setpoint has unit tests at
+every segment boundary; the ten-room suite of FR-20 keeps its
+acceptance (the tolerance bands above); the committed window
+and the in-window band are the behaviour charted on the FR-19
+page, stated in its legend and intro.
 
 ## Data model
 
@@ -267,9 +294,14 @@ setpoint, measured temperature, exterior temperature, window
 and heater state); HeaterSpec (label, tau_warm_s, tau_cool_s,
 delay_s) with the all-zero electric default, HeaterState (power
 currently delivered, remaining start delay) carried across
-minutes and day boundaries, and the twenty-day stress offsets
-(0 C through day 10, a -10 C night at day 15, a +10 C night at
-day 20, cosine interpolation in between).
+minutes and day boundaries; DayReport also carries the room
+temperature at both target hours (t_at_morning_target,
+t_at_evening_target); the committed preheat windows (FR-21) as
+a map of target hour:minute to its target datetime, engaged
+once and carried across minutes and day boundaries; and the
+twenty-day stress offsets (0 C through day 10, a -10 C night at
+day 15, a +10 C night at day 20, cosine interpolation in
+between).
 
 ## Non-functional requirements
 

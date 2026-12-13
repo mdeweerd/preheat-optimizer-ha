@@ -204,10 +204,33 @@ below setpoint - h/2, off above setpoint + h/2, the previous
 state inside the band (core.hold_duty). The validation schedule
 runs two preheat targets a day (comfort at 07:30 and 18:30) plus
 three holds (comfort to 08:15, comfort - 2 K during the day,
-comfort to 22:00), free decay overnight: the holds both answer
+comfort to 22:00), then the maintained comfort - 2 K setback
+overnight (FR-21): the room never decays free, the night is
+regulated like the rest of the day. The holds both answer
 the occupancy question and excite the fit (the heater must be
 on and off inside the calibration window for the determinant to
-be non-degenerate).
+be non-degenerate); the night setback cycles the heater around
+comfort - 2 K, which dominates the sample count of a lagged
+radiator and amplifies the commanded-duty bias below.
+
+Two FR-21 controller rules complete the schedule:
+
+- inside a preheat window the effective setpoint is comfort, so
+  the same bang-bang band cuts the heater at comfort + h/2 and
+  the room plateaus at comfort instead of running full power
+  until the target hour (the former overshoot); outside a
+  window the effective setpoint is the schedule setpoint;
+- a preheat window that has started is committed: the engaged
+  map keeps the (target hour:minute, target datetime) pair
+  until the target, so a nightly refit that moves the computed
+  start cannot close a running window mid-preheat and stall a
+  lagged heater short of comfort (the recomputed start moves
+  with the rising room).
+
+A comfort crossing counts only when the effective setpoint is
+comfort (window or hold): a night-maintenance pulse can coast a
+lagged radiator through comfort on a mild night without any
+preheat running.
 
 Convergence dynamics: the first startup runs on the typical
 model and can cross comfort late (optimistic model: too high an
@@ -259,7 +282,15 @@ under-capacity), which is the honest outcome of calibrating on
 commands instead of delivery; the guard rails (factor 2 per
 day, physicality) keep that bias bounded, and the resulting
 pessimistic model starts the lagged heaters early rather than
-late.
+late. With the maintained night setback (FR-21) the bias grows
+further than under a free night: the setback cycling dominates
+the history of a slow radiator (short on pulses, long tails),
+so the refit sees even less apparent capacity. Two honest
+consequences survive the guards: an early start on the coldest
+nights, whose stored heat coasts the room up to a few K above
+comfort before the radiator decays, and on the mildest days a
+few minutes of lateness for the slowest radiators, their lead
+having been learned on a colder regime.
 
 ## Exterior stress profile (FR-20)
 

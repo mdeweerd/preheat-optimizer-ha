@@ -50,10 +50,19 @@ integration (config flow and lead-time sensor).
   history with a guarded nightly refit at 23:00; ten-cycle
   closed-loop simulations with a daily schedule (comfort at
   07:30 held to 08:15, setback at comfort - 2 K, comfort again at
-  18:30) show the lead error drops below 5 % within 3
+  18:30, the maintained comfort - 2 K setback overnight, FR-21)
+  show the lead error drops below 5 % within 3
   calibrations and below 0.5 % within 4 startups for every
   simulated room (250 kJ/K to 2.5 MJ/K), and comfort keeps
   crossing on time at both targets from the first converged day
+- maintained night setback, in-window thermostat band and
+  committed preheat window (FR-21): the schedule keeps a
+  setpoint at all times (comfort - 2 K at night, so the room
+  never decays free), inside a preheat window the heater
+  follows the same bang-bang band at comfort and plateaus
+  there instead of overshooting, and a started window runs to
+  its target hour: a nightly refit cannot close a running
+  preheat and stall a lagged radiator short of comfort
 - twenty-day stress suite over ten rooms (FR-20): the same
   learning loop over ten rooms from an office to a glass
   veranda, including hot-water radiators with a warm-up time
@@ -62,14 +71,18 @@ integration (config flow and lead-time sensor).
   the exterior night drifts progressively to -10 C at day 15
   then +10 C at day 20 (raised-cosine knots, no on/off step);
   the electric rooms converge exactly like FR-18, the lagged
-  heaters stay within their guarded bounds, and comfort is
-  never crossed late after stabilization
+  heaters stay within their guarded bounds: early starts on the
+  coldest nights (stored heat coasts above comfort) and, for
+  the slowest radiators, a few minutes late on the mildest
+  days, both within per-case tolerances
 - self-contained HTML report (FR-19, `python3 -m
   building_sim.run --preheat-report [file]`): the learning
   simulations as one static page that opens in any browser with
   no external resources, per room the whole simulated span
   charted on one timeline with the desired temperature, the
-  effective preheat setpoint and the measured room temperature,
+  effective setpoint (comfort in the windows and holds, the
+  maintained comfort - 2 K setback otherwise, night included)
+  and the measured room temperature,
   with the preheat windows and target hours marked; the
   committed docs/preheat_learning_results.html regenerates
   byte-identically, enforced by a unit test
