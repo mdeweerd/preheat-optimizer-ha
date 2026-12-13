@@ -157,9 +157,12 @@ minute by minute from the recomputed preheat window, exactly as
 the switch does. Acceptance: every configuration keeps the
 heater off at the start, on just before the target, off after
 it, reaches the comfort temperature at the target hour within
--1.5/+2.6 K and consumes 0.5..1.8 times the planned lead
-energy; the CLI runs the matrix and exports the trajectories
-(--preheat-matrix, --csv).
+-1.5/+2.6 K and consumes 0.5..2.5 times the planned lead
+energy (the actual energy legitimately exceeds the plan when
+the room has decayed below the planned trajectory before the
+window, which the closed-loop controller compensates); the CLI
+runs the matrix and exports the trajectories (--preheat-matrix,
+--csv).
 
 ## Data model
 

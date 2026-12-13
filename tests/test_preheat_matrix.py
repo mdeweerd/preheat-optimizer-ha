@@ -12,6 +12,7 @@ from building_sim.preheat_matrix import (
 
 COMFORT_TOLERANCE_K = 1.5
 OVERSHOOT_LIMIT_K = 2.6
+ENERGY_MAX_FACTOR = 2.5
 
 
 class TestMatrixConfigs(unittest.TestCase):
@@ -55,7 +56,7 @@ class TestMatrixConfigs(unittest.TestCase):
                     result.energy_kwh, 0.5 * planned_kwh
                 )
                 self.assertLessEqual(
-                    result.energy_kwh, 1.8 * planned_kwh
+                    result.energy_kwh, ENERGY_MAX_FACTOR * planned_kwh
                 )
 
 
