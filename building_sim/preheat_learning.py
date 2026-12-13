@@ -1,6 +1,7 @@
-"""Preheat auto-calibration cycles (FR-18): closed-loop simulated
-days with a nightly refit of the room model from the recorded
-history, starting from a blank history and typical values.
+"""Preheat auto-calibration cycles (FR-18) and stress suite (FR-20):
+closed-loop simulated days with a nightly refit of the room model
+from the recorded history, starting from a blank history and
+typical values.
 
 Daily schedule of every cycle: comfort reached at 07:30, held
 until 08:15, setback at comfort - 2 K during the day, comfort
@@ -10,6 +11,16 @@ targets recomputed every minute, plus bang-bang holds; every
 night the model is refit from the day's samples (FR-12 least
 squares) with the FR-18 guards (failed fit keeps the previous
 model, each parameter moves at most by a factor 2).
+
+FR-20 extends the cycles to twenty days per case over ten rooms
+with different heater delivery dynamics (electric radiators
+deliver within the minute, hot-water radiators follow a
+first-order power ramp with an optional start delay): days 1..10
+repeat the base exterior profile, days 11..20 drift it
+progressively (cosine interpolation, no step) so the night
+temperature reaches -10 C on day 15 and +10 C on day 20. The
+recorded history keeps the commanded duty, so the calibration
+must absorb the ramp.
 
 The optimizer core is loaded by file path because the HA package
 __init__ imports homeassistant while the core does not (NFR-8).
@@ -22,9 +33,10 @@ temperature, heater and window state) for the FR-19 HTML report.
 from __future__ import annotations
 
 import importlib.util
+import math
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from .model import (
@@ -71,6 +83,89 @@ MORNING_HOLD_END_H, MORNING_HOLD_END_MIN = 8, 15
 EVENING_H, EVENING_MIN = 18, 30
 EVENING_HOLD_END_H, EVENING_HOLD_END_MIN = 22, 0
 
+# FR-20 exterior stress: the base daily profile repeats unchanged
+# through day 10, then the whole curve drifts by a smooth (cosine)
+# offset so the night minimum (the coldest point of the base
+# profile) reaches -10 C on day 15 and +10 C on day 20.
+STRESS_START_DAY = 10
+STRESS_COLD_DAY = 15
+STRESS_COLD_NIGHT_C = -10.0
+STRESS_END_DAY = 20
+STRESS_WARM_NIGHT_C = 10.0
+
+
+@dataclass
+class HeaterSpec:
+    """Delivery dynamics of one heater (FR-20).
+
+    tau_warm_s: power rise time constant once commanded on
+    (0 = full power within the step, an electric radiator);
+    tau_cool_s: power decay time constant once commanded off
+    (a hot-water radiator keeps releasing stored heat);
+    delay_s: dead time before any delivery after an on edge
+    (the water must reach the radiator first).
+    """
+
+    label: str
+    tau_warm_s: float = 0.0
+    tau_cool_s: float = 0.0
+    delay_s: float = 0.0
+
+
+ELECTRIC_HEATER = HeaterSpec(label="radiateur électrique")
+
+
+@dataclass
+class HeaterState:
+    """Lagged delivery state carried across the minutes and the
+    day boundaries: the power currently flowing and the remaining
+    start delay."""
+
+    p_eff_w: float = 0.0
+    delay_left_s: float = 0.0
+
+
+def _apply_heater(
+    spec: HeaterSpec,
+    state: HeaterState,
+    commanded: bool,
+    was_commanded: bool,
+    power_w: float,
+    dt_s: float,
+) -> HeaterState:
+    """Advance the lagged delivery by one step (FR-20).
+
+    An on edge arms the start delay; during the delay the power
+    keeps decaying. Past the delay the power rises as a first-order
+    ramp toward the nominal power; commanded off it decays with
+    tau_cool_s. A tau of zero is exact: electric radiators step to
+    full power and to zero within the minute.
+    """
+    if commanded and not was_commanded:
+        state.delay_left_s = spec.delay_s
+    if commanded:
+        if state.delay_left_s > 0.0:
+            state.delay_left_s = max(
+                0.0, state.delay_left_s - dt_s
+            )
+            if spec.tau_cool_s > 0.0:
+                state.p_eff_w *= math.exp(-dt_s / spec.tau_cool_s)
+            else:
+                state.p_eff_w = 0.0
+        elif spec.tau_warm_s > 0.0:
+            state.p_eff_w = power_w - (
+                power_w - state.p_eff_w
+            ) * math.exp(-dt_s / spec.tau_warm_s)
+        else:
+            state.p_eff_w = power_w
+    else:
+        state.delay_left_s = 0.0
+        if spec.tau_cool_s > 0.0:
+            state.p_eff_w *= math.exp(-dt_s / spec.tau_cool_s)
+        else:
+            state.p_eff_w = 0.0
+    return state
+
 
 @dataclass
 class LearningConfig:
@@ -88,15 +183,56 @@ class LearningConfig:
     margin_min: float = 10.0
     days: int = 10
     air_volume_m3: float = 40.0
+    heater: HeaterSpec = field(
+        default_factory=lambda: ELECTRIC_HEATER
+    )
+
+    def _stress_offset_c(self, day: int) -> float:
+        """Cosine drift of the whole daily profile (FR-20): zero
+        through day 10, night at -10 C on day 15, at +10 C on
+        day 20; the derivative vanishes at every knot, so the
+        evolution is progressive, never a step."""
+        base_night = min(value for _, value in self.ext_day_series)
+        if day <= STRESS_START_DAY:
+            return 0.0
+        cold = STRESS_COLD_NIGHT_C - base_night
+        warm = STRESS_WARM_NIGHT_C - base_night
+        if day <= STRESS_COLD_DAY:
+            weight = 0.5 * (
+                1.0
+                - math.cos(
+                    math.pi
+                    * (day - STRESS_START_DAY)
+                    / (STRESS_COLD_DAY - STRESS_START_DAY)
+                )
+            )
+            return weight * cold
+        weight = 0.5 * (
+            1.0
+            - math.cos(
+                math.pi
+                * (day - STRESS_COLD_DAY)
+                / (STRESS_END_DAY - STRESS_COLD_DAY)
+            )
+        )
+        return cold + weight * (warm - cold)
 
     def exterior_series(self) -> list[tuple[float, float]]:
-        """The day profile tiled over the full horizon."""
+        """The day profile tiled over the full horizon, drifted by
+        the FR-20 stress offset from day 11 on."""
         series: list[tuple[float, float]] = []
         for day in range(self.days):
+            offset = self._stress_offset_c(day + 1)
             for t_s, temp_c in self.ext_day_series:
-                series.append((day * DAY_S + t_s, temp_c))
+                series.append(
+                    (day * DAY_S + t_s, temp_c + offset)
+                )
         series.append(
-            (self.days * DAY_S, self.ext_day_series[0][1])
+            (
+                self.days * DAY_S,
+                self.ext_day_series[0][1]
+                + self._stress_offset_c(self.days),
+            )
         )
         return series
 
@@ -214,6 +350,7 @@ class DaySim:
     desired_c: list[float | None]
     effective_c: list[float | None]
     exterior_c: list[float]
+    power_delivered: list[float]
     start_temp_c: float
     morning_cross: int | None
     evening_cross: int | None
@@ -242,15 +379,17 @@ def _simulate_day(
     day: int,
     start_temp_c: float,
     start_on: bool,
+    start_heater: HeaterState,
     exterior,
     building,
     sim,
     ext_series,
     heater,
     volume,
-) -> tuple[DaySim, bool]:
+) -> tuple[DaySim, bool, HeaterState]:
     """One minute-stepped closed-loop day with the given model;
-    returns the day arrays and the heater state at day end."""
+    returns the day arrays, the commanded state at day end and the
+    lagged heater delivery state (FR-20)."""
     base = datetime(2026, 12, 14)
     steps_per_day = int(DAY_S // DT_S)
     margin_s = config.margin_min * 60.0
@@ -261,12 +400,17 @@ def _simulate_day(
     desired_out: list[float | None] = []
     effective_out: list[float | None] = []
     exterior_out: list[float] = []
+    power_out: list[float] = []
     duty_sum = 0
     morning_cross: int | None = None
     evening_cross: int | None = None
     temp = start_temp_c
     prev_on = start_on
     prev_temp = temp
+    heater_state = HeaterState(
+        p_eff_w=start_heater.p_eff_w,
+        delay_left_s=start_heater.delay_left_s,
+    )
     for step in range(steps_per_day):
         t = (day - 1) * DAY_S + step * DT_S
         now = base + timedelta(seconds=t)
@@ -290,7 +434,18 @@ def _simulate_day(
             on = core.hold_duty(
                 setpoint, temp, HYSTERESIS_K, prev_on
             )
-        heater.on = on
+        # The commanded duty drives the lagged delivery (FR-20);
+        # the room sees the effective power, not the command.
+        heater_state = _apply_heater(
+            config.heater,
+            heater_state,
+            on,
+            prev_on,
+            config.power_w,
+            DT_S,
+        )
+        heater.on = heater_state.p_eff_w > 0.0
+        heater.power_w = heater_state.p_eff_w
         # A one-step run() restarts its clock at 0 and re-reads
         # t_init_c: carry the room state through t_init_c and
         # shift the exterior series so chunk-time 0 maps to
@@ -312,6 +467,7 @@ def _simulate_day(
             config.comfort_c if window_on else setpoint
         )
         exterior_out.append(ext_now)
+        power_out.append(heater_state.p_eff_w)
         duty_sum += 1 if on else 0
         if prev_temp < config.comfort_c <= new_temp:
             cross = step + 1
@@ -336,11 +492,13 @@ def _simulate_day(
             desired_c=desired_out,
             effective_c=effective_out,
             exterior_c=exterior_out,
+            power_delivered=power_out,
             start_temp_c=start_temp_c,
             morning_cross=morning_cross,
             evening_cross=evening_cross,
         ),
         prev_on,
+        heater_state,
     )
 
 
@@ -402,10 +560,11 @@ def _cycles_impl(
     traces: dict[int, DayTrace] = {}
     temp = config.comfort_c
     prev_on = False
+    heater_state = HeaterState()
     for day in range(1, config.days + 1):
-        day_sim, prev_on = _simulate_day(
-            config, learned, day, temp, prev_on, exterior,
-            building, sim, ext_series, heater, volume,
+        day_sim, prev_on, heater_state = _simulate_day(
+            config, learned, day, temp, prev_on, heater_state,
+            exterior, building, sim, ext_series, heater, volume,
         )
         temp = day_sim.temps[-1]
         # Night: refit from the day's samples, guarded (FR-18).
@@ -441,7 +600,7 @@ def _cycles_impl(
                     day_sim.temps[MORNING_H * 60 + MORNING_MIN - 1]
                 ),
                 energy_kwh=(
-                    config.power_w * DT_S * sum(day_sim.duty)
+                    DT_S * sum(day_sim.power_delivered)
                     / 3_600_000.0
                 ),
             )
@@ -464,9 +623,11 @@ def _cycles_impl(
 
 
 def default_learning_configs() -> list[LearningConfig]:
-    """Three learning cases: rooms from 2 to 4 times the typical
-    capacity or loss, cold to mild exterior profiles, all starting
-    from the typical values (blank history)."""
+    """Ten learning cases (FR-18, FR-20): rooms from small to
+    hall-sized, cold to mild exterior profiles, electric
+    radiators and hot-water radiators with slow ramps and start
+    delays, all starting from the typical values (blank history)
+    over twenty days with the progressive exterior stress."""
     typical_c = 600_000.0
     typical_g = 15.0
     return [
@@ -481,6 +642,7 @@ def default_learning_configs() -> list[LearningConfig]:
             comfort_c=20.0,
             initial_c_j_per_k=typical_c,
             initial_g_w_per_k=typical_g,
+            days=20,
         ),
         LearningConfig(
             id="small_shop",
@@ -493,6 +655,7 @@ def default_learning_configs() -> list[LearningConfig]:
             comfort_c=19.0,
             initial_c_j_per_k=typical_c,
             initial_g_w_per_k=typical_g,
+            days=20,
         ),
         LearningConfig(
             id="big_hall",
@@ -505,6 +668,131 @@ def default_learning_configs() -> list[LearningConfig]:
             comfort_c=18.0,
             initial_c_j_per_k=typical_c,
             initial_g_w_per_k=typical_g,
+            days=20,
             air_volume_m3=200.0,
+        ),
+        LearningConfig(
+            id="office_water",
+            c_j_per_k=900_000.0, g_w_per_k=24.0, power_w=1800.0,
+            ext_day_series=[
+                (0.0, 3.0), (21600.0, 2.0), (32400.0, 4.0),
+                (43200.0, 6.0), (54000.0, 8.0), (64800.0, 6.0),
+                (75600.0, 4.0),
+            ],
+            comfort_c=20.0,
+            initial_c_j_per_k=typical_c,
+            initial_g_w_per_k=typical_g,
+            days=20,
+            margin_min=15.0,
+            heater=HeaterSpec(
+                label="radiateur à eau rapide",
+                tau_warm_s=480.0, tau_cool_s=1200.0,
+            ),
+        ),
+        LearningConfig(
+            id="shop_water_slow",
+            c_j_per_k=250_000.0, g_w_per_k=10.0, power_w=800.0,
+            ext_day_series=[
+                (0.0, -2.0), (21600.0, -4.0), (32400.0, -1.0),
+                (43200.0, 2.0), (54000.0, 3.0), (64800.0, 1.0),
+                (75600.0, -1.0),
+            ],
+            comfort_c=19.0,
+            initial_c_j_per_k=typical_c,
+            initial_g_w_per_k=typical_g,
+            days=20,
+            margin_min=30.0,
+            heater=HeaterSpec(
+                label="radiateur à eau lent",
+                tau_warm_s=1800.0, tau_cool_s=2700.0,
+                delay_s=300.0,
+            ),
+        ),
+        LearningConfig(
+            id="hall_water_slow",
+            c_j_per_k=2_500_000.0, g_w_per_k=40.0,
+            power_w=3000.0,
+            ext_day_series=[
+                (0.0, 6.0), (21600.0, 5.0), (43200.0, 8.0),
+                (64800.0, 7.0),
+            ],
+            comfort_c=18.0,
+            initial_c_j_per_k=typical_c,
+            initial_g_w_per_k=typical_g,
+            days=20,
+            margin_min=40.0,
+            air_volume_m3=200.0,
+            heater=HeaterSpec(
+                label="radiateur à eau lent",
+                tau_warm_s=2700.0, tau_cool_s=3600.0,
+                delay_s=480.0,
+            ),
+        ),
+        LearningConfig(
+            id="slow_start_flat",
+            c_j_per_k=500_000.0, g_w_per_k=12.0,
+            power_w=1200.0,
+            ext_day_series=[
+                (0.0, 2.0), (21600.0, 0.0), (32400.0, 2.0),
+                (43200.0, 5.0), (54000.0, 6.0), (64800.0, 4.0),
+                (75600.0, 2.0),
+            ],
+            comfort_c=20.0,
+            initial_c_j_per_k=typical_c,
+            initial_g_w_per_k=typical_g,
+            days=20,
+            margin_min=45.0,
+            heater=HeaterSpec(
+                label="radiateur à eau très lent à démarrer",
+                tau_warm_s=2400.0, tau_cool_s=3000.0,
+                delay_s=900.0,
+            ),
+        ),
+        LearningConfig(
+            id="insulated_flat",
+            c_j_per_k=500_000.0, g_w_per_k=8.0, power_w=1000.0,
+            ext_day_series=[
+                (0.0, 1.0), (21600.0, 0.0), (32400.0, 2.0),
+                (43200.0, 4.0), (54000.0, 5.0), (64800.0, 4.0),
+                (75600.0, 2.0),
+            ],
+            comfort_c=20.0,
+            initial_c_j_per_k=typical_c,
+            initial_g_w_per_k=typical_g,
+            days=20,
+        ),
+        LearningConfig(
+            id="leaky_workshop",
+            c_j_per_k=700_000.0, g_w_per_k=30.0,
+            power_w=2000.0,
+            ext_day_series=[
+                (0.0, -4.0), (21600.0, -6.0), (32400.0, -3.0),
+                (43200.0, 0.0), (54000.0, 2.0), (64800.0, 0.0),
+                (75600.0, -2.0),
+            ],
+            comfort_c=18.0,
+            initial_c_j_per_k=typical_c,
+            initial_g_w_per_k=typical_g,
+            days=20,
+            margin_min=20.0,
+            heater=HeaterSpec(
+                label="radiateur à eau rapide",
+                tau_warm_s=720.0, tau_cool_s=1500.0,
+            ),
+        ),
+        LearningConfig(
+            id="glass_veranda",
+            c_j_per_k=300_000.0, g_w_per_k=20.0,
+            power_w=1500.0,
+            ext_day_series=[
+                (0.0, 0.0), (21600.0, -2.0), (32400.0, 1.0),
+                (43200.0, 4.0), (54000.0, 6.0), (64800.0, 4.0),
+                (75600.0, 1.0),
+            ],
+            comfort_c=19.0,
+            initial_c_j_per_k=typical_c,
+            initial_g_w_per_k=typical_g,
+            days=20,
+            margin_min=15.0,
         ),
     ]

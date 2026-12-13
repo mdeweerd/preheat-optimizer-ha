@@ -196,21 +196,50 @@ convergence speed (number of startups) is printed per case; the
 CLI runs the cycles (--preheat-learn).
 
 FR-19 Self-contained HTML report. The learning simulations of
-FR-18 are viewable as one self-contained HTML page: per case the
-first day (typical model) and the last day (learned model) are
-charted with the desired temperature (the daily schedule), the
-effective setpoint (comfort held from the start of the preheat
-window and during the hold segments, the reduced daytime
-setpoint, no setpoint overnight) and the measured room
-temperature, with the exterior temperature, the preheat windows
-and the two target hours as context. Acceptance: the page
-carries no external resource (styles and data inline, no network
-reference, it opens standalone in any browser); the CLI writes
-it (--preheat-report [path], default docs/
-preheat_learning_results.html); a unit test regenerates it from
-the simulations and the output is byte-identical to the
-committed file; a summary table lists the convergence numbers of
-every case.
+FR-18 are viewable as one self-contained HTML page: per case
+every simulated day is charted on one timeline with the desired
+temperature (the daily schedule), the effective setpoint
+(comfort held from the start of the preheat window and during
+the hold segments, the reduced daytime setpoint, no setpoint
+overnight) and the measured room temperature, with the exterior
+temperature, the preheat windows and the two target hours as
+context. Acceptance: the page carries no external resource
+(styles and data inline, no network reference, it opens
+standalone in any browser); the CLI writes it (--preheat-report
+[path], default docs/preheat_learning_results.html); a unit test
+regenerates it from the simulations and the output is
+byte-identical to the committed file; a summary table lists the
+convergence numbers of every case.
+
+FR-20 Twenty-day stress suite over ten rooms. The learning
+cycles of FR-18 extend to ten rooms with different true
+parameters (C 250 kJ/K..2.5 MJ/K, G 8..40 W/K, P 1000..2500 W,
+comfort 19..21 C) and different heater delivery dynamics: the
+commanded power is filtered by a first-order ramp with a warm
+time constant tau_warm (0 s for an electric radiator, 8..45 min
+for hot-water radiators), a cooling time constant tau_cool (the
+stored water keeps releasing heat after the command drops) and a
+start delay (0..15 min, the water must reach the radiator
+first); the calibration history still records the commanded
+duty, so the refit absorbs the delivery lag as a capacity-loss
+bias, exactly as the real integration would. The suite runs
+twenty closed-loop days per room: days 1..10 at the exterior
+profile of FR-18, then a progressive cold wave to a -10 C night
+at day 15, then a progressive warm spell to a +10 C night at day
+20; the offset is a cosine interpolation between those knots
+(continuous slope, no on/off step, the coldest and warmest
+nights are exactly -10 C and +10 C, days 1..10 unchanged).
+Acceptance: every nightly refit stays physical (a failed or
+non-physical fit keeps the previous model); every case
+stabilizes within its own number of startups (recorded per
+case); from its stabilization day on, comfort is crossed no
+later than the target at both targets, and no earlier than the
+target minus the margin minus a per-case earliness tolerance
+(the lagged heaters legitimately start earlier because their
+biased learned model overestimates the lead); the exterior
+stress profile has unit tests (exact knots, progressivity); the
+FR-19 page charts the twenty days of every case on one
+timeline; the CLI runs the suite (--preheat-learn).
 
 ## Data model
 
@@ -235,7 +264,12 @@ and G, margin, days); DayReport (per-cycle model in use and
 learned, lead errors, comfort crossings, energy); DayTrace (the
 per-minute arrays of one traced day: desired and effective
 setpoint, measured temperature, exterior temperature, window
-and heater state).
+and heater state); HeaterSpec (label, tau_warm_s, tau_cool_s,
+delay_s) with the all-zero electric default, HeaterState (power
+currently delivered, remaining start delay) carried across
+minutes and day boundaries, and the twenty-day stress offsets
+(0 C through day 10, a -10 C night at day 15, a +10 C night at
+day 20, cosine interpolation in between).
 
 ## Non-functional requirements
 
@@ -277,8 +311,8 @@ in CI).
 The six scenarios run and demonstrate FR-1..FR-7; the optimizer
 core, calibration and activation pass FR-10..FR-12 and FR-16,
 the building_sim comparisons of FR-15, the ten-configuration
-validation matrix of FR-17, the auto-calibration cycles of
-FR-18 and the self-contained HTML report of FR-19; the HA
+validation matrix of FR-17, the auto-calibration cycles of FR-18, the self-contained HTML
+report of FR-19 and the twenty-day stress suite of FR-20; the HA
 component structure satisfies FR-14; the test
 suite (unit + structural) is green on Python 3.14; the
 shipped JSON scenario and the two XML importers load, run and

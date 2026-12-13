@@ -54,15 +54,25 @@ integration (config flow and lead-time sensor).
   calibrations and below 0.5 % within 4 startups for every
   simulated room (250 kJ/K to 2.5 MJ/K), and comfort keeps
   crossing on time at both targets from the first converged day
+- twenty-day stress suite over ten rooms (FR-20): the same
+  learning loop over ten rooms from an office to a glass
+  veranda, including hot-water radiators with a warm-up time
+  constant, stored-heat release after the command drops and a
+  start delay (the water must reach the radiator first), while
+  the exterior night drifts progressively to -10 C at day 15
+  then +10 C at day 20 (raised-cosine knots, no on/off step);
+  the electric rooms converge exactly like FR-18, the lagged
+  heaters stay within their guarded bounds, and comfort is
+  never crossed late after stabilization
 - self-contained HTML report (FR-19, `python3 -m
   building_sim.run --preheat-report [file]`): the learning
   simulations as one static page that opens in any browser with
-  no external resources, per room the first day (typical model)
-  and the last day (learned model) charting the desired
-  temperature, the effective preheat setpoint and the measured
-  room temperature, with the preheat windows and target hours
-  marked; the committed docs/preheat_learning_results.html
-  regenerates byte-identically, enforced by a unit test
+  no external resources, per room the whole simulated span
+  charted on one timeline with the desired temperature, the
+  effective preheat setpoint and the measured room temperature,
+  with the preheat windows and target hours marked; the
+  committed docs/preheat_learning_results.html regenerates
+  byte-identically, enforced by a unit test
 - Home Assistant integration: config flow (heater entity, room and
   exterior temperature sensors, target time, comfort temperature,
   power, capacity, loss, margin), options flow, a sensor entity

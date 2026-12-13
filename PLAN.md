@@ -179,6 +179,38 @@ the committed file, CLI write), 112 tests total. Security
 pass: stdlib, no network, no script tag, no secret, the page
 is static data only.
 
+## Phase 8 - twenty-day stress suite over ten rooms (FR-20)
+
+The learning loop of FR-18 extends to ten rooms with different
+heater delivery dynamics (electric steps, hot-water radiators
+with a warm-up time constant, stored-heat release and a start
+delay), and the exterior temperature drifts progressively to a
+-10 C night at day 15 then a +10 C night at day 20. The FR-19
+page charts all twenty days of every case on one timeline.
+
+Done - 2026-12-13: HeaterSpec/HeaterState and _apply_heater in
+building_sim/preheat_learning.py (first-order power ramp,
+stored-heat decay, start delay, exact zero-tau for electric
+radiators; the state crosses the day boundaries and the energy
+integrates the delivered power), the cosine exterior stress
+offset (exact -10 C and +10 C knot nights, days 1..10
+bit-identical to FR-18), ten default cases from office_like to
+glass_veranda including four water-radiator rooms
+(office_water, shop_water_slow, hall_water_slow, slow_start_flat
+with a 15-minute start delay), building_sim/report_html.py
+rewritten (one chart per case over the whole span, sampled
+measured and exterior polylines, exact crossing markers, day
+grid, summary table for the ten cases), the committed page
+regenerated (327982 bytes, 10 charts, zero external reference),
+7 new tests (4 heater dynamics, 2 stress profile, 1 ten-room
+suite) and the convergence, report and CLI tests updated to the
+ten-room suite. Emergent finding kept honest: the calibration
+history records the commanded duty, so the lagged heaters carry
+a biased learned model (under-capacity) within the guarded
+bounds; comfort is never crossed late after stabilization, the
+coldest nights start early. Security pass: stdlib, no network,
+no script tag, static data only.
+
 ## Maintenance - Python baseline aligned with Home Assistant 2026.12
 
 The CI Python versions move from the historical 3.10/3.12 pair to

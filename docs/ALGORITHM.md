@@ -231,6 +231,56 @@ nightly refit at 23:00 stores the learned model in hass.data and
 the switch prefers it over the configured one; the configured
 capacity and loss remain the starting point and the fallback.
 
+## Heater delivery dynamics (FR-20)
+
+The commanded power is not the delivered power. Each room
+carries a HeaterSpec (tau_warm_s, tau_cool_s, delay_s) and the
+simulator advances a HeaterState one minute (dt) at a time:
+
+- on edge (commanded on after off): the start delay is armed,
+  delay_left = delay_s; during the delay the delivered power
+  keeps decaying with tau_cool (or drops to zero for an
+  electric radiator, tau_cool = 0);
+- past the delay, commanded on, the power follows the
+  first-order ramp toward the nominal power P:
+  p(t+dt) = P - (P - p(t)) * exp(-dt / tau_warm);
+- commanded off (or delay armed then released), the stored
+  heat decays: p(t+dt) = p(t) * exp(-dt / tau_cool),
+  and a tau of zero is exact: an electric radiator steps to
+  full power and to zero within the minute.
+
+The state crosses the day boundaries (a radiator still releases
+its stored heat at midnight) and the energy integrates the
+delivered power, not the commanded duty. The calibration
+history, however, still records the commanded duty, exactly as
+the HA integration does: the nightly refit therefore absorbs the
+delivery lag as a biased capacity-loss pair (an apparent
+under-capacity), which is the honest outcome of calibrating on
+commands instead of delivery; the guard rails (factor 2 per
+day, physicality) keep that bias bounded, and the resulting
+pessimistic model starts the lagged heaters early rather than
+late.
+
+## Exterior stress profile (FR-20)
+
+The FR-18 exterior day profile repeats unchanged for days
+1..10 (offset 0, added as x + 0.0 so the FR-18 numerics stay
+bit-identical). From day 10 the whole daily profile is shifted
+by an offset that eases between three knots: 0 C at day 10,
+-10 C at day 15 (coldest night), +10 C at day 20 (warmest
+night). Writing b the night minimum of the unshifted profile
+and w(d; d0, d1) = (1 - cos(pi * (d - d0) / (d1 - d0))) / 2
+the raised-cosine weight (0 at d0, 1 at d1):
+
+offset(d) = 0 for d <= 10;
+offset(d) = w(d; 10, 15) * (-10 - b) for 10 < d <= 15;
+offset(d) = (-10 - b) + w(d; 15, 20) * (10 - (-10))
+           = (-10 - b) + 20 * w(d; 15, 20) for 15 < d <= 20.
+
+The derivative vanishes at every knot, so the evolution is
+progressive, never an on/off step, and the daily minimum lands
+exactly on -10 C at day 15 and +10 C at day 20.
+
 ## Known limitations
 
 - no radiation exchange between interior volumes (only the

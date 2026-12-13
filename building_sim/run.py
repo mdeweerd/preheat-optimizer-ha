@@ -92,8 +92,9 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
                              " validation matrix (FR-17)")
     source.add_argument("--preheat-learn", action="store_true",
                         help="run the auto-calibration cycles:"
-                             " ten closed-loop days per case"
-                             " from typical values (FR-18)")
+                             " twenty closed-loop days per case"
+                             " over ten rooms, from typical"
+                             " values (FR-18, FR-20)")
     source.add_argument("--preheat-report", nargs="?",
                         const=DEFAULT_REPORT_PATH, metavar="PATH",
                         help="write the self-contained HTML report"

@@ -1,9 +1,11 @@
-"""Self-contained HTML report of the auto-calibration cycles (FR-19).
+"""Self-contained HTML report of the auto-calibration cycles
+(FR-19) over the twenty-day stress suite (FR-20).
 
-render_learning_html() runs the ten-cycle learning simulation of
-the three default rooms and builds one HTML page with inline SVG
-charts. Per traced day (the first day on the typical model, the
-last day on the learned model) each chart shows:
+render_learning_html() runs the learning simulation of the ten
+default rooms (twenty days each, the exterior drifting
+progressively from day 11 on) and builds one HTML page with one
+inline SVG chart per room: every simulated day on the same
+timeline, showing
 
   - the desired temperature (the daily schedule),
   - the effective setpoint (comfort held from the start of the
@@ -12,11 +14,15 @@ last day on the learned model) each chart shows:
   - the measured room temperature,
   - the exterior temperature for context,
 
-plus the preheat windows as amber bands and the two target hours
-as vertical markers. Everything is inline (styles and data): the
-file opens standalone in any browser, and CI regenerates it and
-checks it byte for byte against the committed copy, so the page
-always matches the simulations.
+plus the preheat windows as amber bands, the two target hours of
+every day as vertical markers and one round marker on each exact
+comfort crossing. The measured and exterior curves are sampled
+at the chart resolution; the crossing markers stay exact.
+
+Everything is inline (styles and data): the file opens
+standalone in any browser, and CI regenerates it and checks it
+byte for byte against the committed copy, so the page always
+matches the simulations.
 
     python3 -m building_sim.run --preheat-report [path]
 """
@@ -40,6 +46,13 @@ CASE_LABELS = {
     "office_like": "bureau",
     "small_shop": "petite boutique",
     "big_hall": "grande salle",
+    "office_water": "bureau, radiateur à eau",
+    "shop_water_slow": "petite boutique, eau lent",
+    "hall_water_slow": "grande salle, eau lent",
+    "slow_start_flat": "appartement, démarrage très lent",
+    "insulated_flat": "appartement isolé",
+    "leaky_workshop": "atelier perméable",
+    "glass_veranda": "véranda",
 }
 
 COL_DESIRED = "#1d4ed8"
@@ -59,7 +72,14 @@ PAD_T = 20
 PAD_B = 36
 INNER_W = CHART_W - PAD_L - PAD_R
 INNER_H = CHART_H - PAD_T - PAD_B
-MINUTES = 1440
+MINUTES_PER_DAY = 1440
+SAMPLE_MIN = 30
+Y_TICK_K = 2.0
+
+TARGET_MINUTES = (
+    MORNING_H * 60 + MORNING_MIN,
+    EVENING_H * 60 + EVENING_MIN,
+)
 
 
 def _fr(value: float, digits: int) -> str:
@@ -76,8 +96,8 @@ def _hhmm(minute: int | None) -> str:
     return f"{minute // 60:02d}:{minute % 60:02d}"
 
 
-def _x(minute: int) -> int:
-    return round(PAD_L + minute * INNER_W / MINUTES)
+def _x(minute: int, total: int) -> int:
+    return round(PAD_L + minute * INNER_W / total)
 
 
 def _y(value: float, lo: float, hi: float) -> int:
@@ -104,7 +124,7 @@ def _step_segments(
 
 
 def _step_path(
-    values: list[float | None], lo: float, hi: float
+    values: list[float | None], lo: float, hi: float, total: int
 ) -> str:
     """SVG path of a step series: horizontal runs, vertical
     risers between consecutive runs, breaks at the gaps."""
@@ -115,61 +135,69 @@ def _step_path(
         if parts and previous_end == start:
             parts.append(f"V{y}")
         else:
-            parts.append(f"M{_x(start)} {y}")
-        parts.append(f"H{_x(end)}")
+            parts.append(f"M{_x(start, total)} {y}")
+        parts.append(f"H{_x(end, total)}")
         previous_end = end
     return " ".join(parts)
 
 
 def _line_path(
-    points: list[tuple[int, float]], lo: float, hi: float
+    points: list[tuple[int, float]], lo: float, hi: float,
+    total: int,
 ) -> str:
     """SVG path through (minute, value) points."""
     parts = []
     for minute, value in points:
-        x = _x(minute)
+        x = _x(minute, total)
         y = _y(value, lo, hi)
         parts.append(f"{x} {y}")
     return "M" + " L".join(parts)
 
 
-def _window_bands(in_window: list[bool]) -> list[str]:
-    """One rect per run of consecutive preheat-window minutes."""
-    rects: list[str] = []
+def _window_bands(in_window: list[bool],
+                  total: int) -> list[str]:
+    """One compact path of rects, one per run of consecutive
+    preheat-window minutes."""
+    if not any(in_window):
+        return []
+    parts: list[str] = []
     start: int | None = None
-    for minute in range(MINUTES + 1):
-        active = minute < MINUTES and in_window[minute]
+    for minute in range(len(in_window) + 1):
+        active = minute < len(in_window) and in_window[minute]
         if active and start is None:
             start = minute
         elif not active and start is not None:
-            rects.append(
-                f'<rect x="{_x(start)}" y="{PAD_T}"'
-                f' width="{_x(minute) - _x(start)}"'
-                f' height="{INNER_H}" fill="{COL_WINDOW}"'
-                ' opacity="0.13"/>'
+            x = _x(start, total)
+            parts.append(
+                f"M{x} {PAD_T}h{_x(minute, total) - x}"
+                f"v{INNER_H}h{_x(start, total) - x}z"
             )
             start = None
-    return rects
+    return [
+        f'<path d="{" ".join(parts)}" fill="{COL_WINDOW}"'
+        ' opacity="0.13"/>'
+    ]
 
 
 def _grid(
-    lo: float, hi: float, target_minutes: tuple[int, ...]
+    lo: float, hi: float, total: int, days: int
 ) -> list[str]:
-    """Grid lines, tick labels and the target-hour markers."""
+    """Grid lines, tick labels and the target-hour markers of
+    every day."""
     parts: list[str] = []
-    for minute in range(0, MINUTES + 1, 120):
-        x = _x(minute)
+    for day in range(days + 1):
+        x = _x(day * MINUTES_PER_DAY, total)
         parts.append(
             f'<line x1="{x}" y1="{PAD_T}" x2="{x}"'
             f' y2="{PAD_T + INNER_H}"'
             f' stroke="{COL_GRID}" stroke-width="1"/>'
         )
-        if minute % 240 == 0:
+        if day < days:
             parts.append(
                 f'<text x="{x}" y="{CHART_H - 10}"'
                 f' fill="{COL_TEXT}" font-size="22"'
                 ' text-anchor="middle">'
-                f'{minute // 60:02d}:00</text>'
+                f'J{day + 1}</text>'
             )
     value = lo
     while value <= hi:
@@ -184,20 +212,26 @@ def _grid(
             ' text-anchor="end">'
             f'{_fr(value, 0)}</text>'
         )
-        value += 2.0
-    for minute in target_minutes:
-        x = _x(minute)
-        parts.append(
-            f'<line x1="{x}" y1="{PAD_T}" x2="{x}"'
-            f' y2="{PAD_T + INNER_H}"'
-            f' stroke="{COL_TARGET}" stroke-width="2"'
-            ' stroke-dasharray="10 8"/>'
-        )
+        value += Y_TICK_K
+    targets: list[str] = []
+    for day in range(days):
+        for offset in TARGET_MINUTES:
+            targets.append(
+                f"M{_x(day * MINUTES_PER_DAY + offset, total)}"
+                f" {PAD_T}V{PAD_T + INNER_H}"
+            )
+    parts.append(
+        f'<path d="{" ".join(targets)}"'
+        f' stroke="{COL_TARGET}" stroke-width="1"'
+        ' stroke-dasharray="8 10" opacity="0.55"/>'
+    )
+    for offset in TARGET_MINUTES:
+        x = _x(offset, total)
         parts.append(
             f'<text x="{x}" y="{PAD_T - 4}"'
             f' fill="{COL_TARGET}" font-size="22"'
             ' text-anchor="middle">'
-            f'{_hhmm(minute)}</text>'
+            f'{_hhmm(offset)}</text>'
         )
     parts.append(
         f'<text x="{PAD_L - 10}" y="{PAD_T - 4}"'
@@ -207,107 +241,219 @@ def _grid(
     return parts
 
 
+def _crossing_markers(
+    reports, comfort_c: float, lo: float, hi: float, total: int
+) -> list[str]:
+    """One round marker on every exact comfort crossing, in one
+    styled group."""
+    circles: list[str] = []
+    for report in reports:
+        for cross in (report.morning_cross_min,
+                      report.evening_cross_min):
+            if cross is None:
+                continue
+            x = _x(
+                (report.day - 1) * MINUTES_PER_DAY + cross, total
+            )
+            y = _y(comfort_c, lo, hi)
+            circles.append(f'<circle cx="{x}" cy="{y}" r="5"/>')
+    if not circles:
+        return []
+    return [
+        f'<g fill="#ffffff" stroke="{COL_MEASURED}"'
+        ' stroke-width="2">'
+        + "".join(circles)
+        + "</g>"
+    ]
+
+
+def _concat(traces, field: str) -> list:
+    """The per-minute arrays of every traced day, concatenated
+    into one horizon-long array."""
+    out = []
+    for day in range(1, len(traces) + 1):
+        out.extend(getattr(traces[day], field))
+    return out
+
+
+def _measured_points(traces) -> list[tuple[int, float]]:
+    """The measured curve sampled at the chart resolution."""
+    days = len(traces)
+    points = [(0, traces[1].start_temp_c)]
+    for day in range(1, days + 1):
+        temps = traces[day].temps
+        for minute in range(MINUTES_PER_DAY):
+            global_minute = (
+                (day - 1) * MINUTES_PER_DAY + minute + 1
+            )
+            if global_minute % SAMPLE_MIN == 0:
+                points.append((global_minute, temps[minute]))
+    return points
+
+
+def _exterior_points(traces) -> list[tuple[int, float]]:
+    """The exterior curve sampled at the chart resolution."""
+    days = len(traces)
+    total = days * MINUTES_PER_DAY
+    points = []
+    for day in range(1, days + 1):
+        exterior = traces[day].exterior_c
+        for minute in range(MINUTES_PER_DAY):
+            global_minute = (day - 1) * MINUTES_PER_DAY + minute
+            if global_minute % SAMPLE_MIN == 0:
+                points.append((global_minute, exterior[minute]))
+    points.append((total, traces[days].exterior_c[-1]))
+    return points
+
+
 def _chart(
-    trace,
-    caption: str,
-    target_minutes: tuple[int, ...],
+    traces,
+    reports,
+    comfort_c: float,
+    label: str,
 ) -> str:
-    """One day as an inline SVG chart inside its figure."""
-    values = [trace.start_temp_c]
-    values += trace.temps
-    values += trace.exterior_c
-    for series in (trace.desired_c, trace.effective_c):
+    """One case as an inline SVG chart inside its figure: every
+    simulated day on the same timeline."""
+    days = len(traces)
+    total = days * MINUTES_PER_DAY
+    measured = _measured_points(traces)
+    exterior = _exterior_points(traces)
+    desired = _concat(traces, "desired_c")
+    effective = _concat(traces, "effective_c")
+    in_window = _concat(traces, "in_window")
+
+    values = [value for _, value in measured]
+    values += [value for _, value in exterior]
+    for series in (desired, effective):
         values += [v for v in series if v is not None]
+    values.append(comfort_c)
     lo = math.floor(min(values)) - 1
     hi = math.ceil(max(values)) + 1
 
-    measured = [(0, trace.start_temp_c)]
-    measured += [
-        (minute + 1, trace.temps[minute])
-        for minute in range(MINUTES)
-    ]
-    exterior = [
-        (minute, trace.exterior_c[minute])
-        for minute in range(MINUTES)
-    ] + [(MINUTES, trace.exterior_c[-1])]
-
     svg = [f'<svg viewBox="0 0 {CHART_W} {CHART_H}"'
            ' role="img" aria-label="'
-           f'{trace.day}, {trace.comfort_c:g}">']
-    svg += _window_bands(trace.in_window)
-    svg += _grid(lo, hi, target_minutes)
+           f'{label}, {days} jours, {comfort_c:g}">']
+    svg += _window_bands(in_window, total)
+    svg += _grid(lo, hi, total, days)
     svg.append(
-        f'<path d="{_line_path(exterior, lo, hi)}"'
+        f'<path d="{_line_path(exterior, lo, hi, total)}"'
         f' fill="none" stroke="{COL_EXTERIOR}"'
         ' stroke-width="2" stroke-dasharray="4 6"/>'
     )
     svg.append(
-        f'<path d="{_step_path(trace.desired_c, lo, hi)}"'
+        f'<path d="{_step_path(desired, lo, hi, total)}"'
         f' fill="none" stroke="{COL_DESIRED}"'
         ' stroke-width="3"/>'
     )
     svg.append(
-        f'<path d="{_step_path(trace.effective_c, lo, hi)}"'
+        f'<path d="{_step_path(effective, lo, hi, total)}"'
         f' fill="none" stroke="{COL_EFFECTIVE}"'
         ' stroke-width="3"/>'
     )
     svg.append(
-        f'<path d="{_line_path(measured, lo, hi)}"'
+        f'<path d="{_line_path(measured, lo, hi, total)}"'
         f' fill="none" stroke="{COL_MEASURED}"'
         ' stroke-width="3"/>'
     )
+    svg += _crossing_markers(reports, comfort_c, lo, hi, total)
     svg.append("</svg>")
+    return "\n".join(svg)
+
+
+def _heater_text(config) -> str:
+    """French description of the heater delivery dynamics."""
+    spec = config.heater
+    if spec.tau_warm_s <= 0.0 and spec.delay_s <= 0.0:
+        return (
+            f"{spec.label} {_fr(config.power_w, 0)} W :"
+            " puissance nominale dès la première minute"
+        )
+    delay = ""
+    if spec.delay_s > 0.0:
+        delay = (
+            ", démarrage différé de"
+            f" {_fr(spec.delay_s / 60.0, 0)} min"
+        )
     return (
-        "<figure>\n"
-        + "\n".join(svg)
-        + f"\n<figcaption>{caption}</figcaption>\n"
-        "</figure>\n"
+        f"{spec.label} {_fr(config.power_w, 0)} W : montée en"
+        " puissance avec une constante de"
+        f" {_fr(spec.tau_warm_s / 60.0, 0)} min,"
+        " refroidissement en"
+        f" {_fr(spec.tau_cool_s / 60.0, 0)} min"
+        f"{delay}"
     )
 
 
-def _caption(report, day: int) -> str:
-    """French caption of one traced day, from its DayReport."""
-    model = "typique" if day == 1 else "appris"
-    return (
-        f"Jour {day} : modèle {model}"
-        f" C = {_fr(report.c_used / 1000.0, 0)} kJ/K,"
-        f" G = {_fr(report.g_used, 0)} W/K,"
-        f" erreur de préavis"
-        f" {_fr(report.lead_err_used_pct, 1)} % ;"
-        f" confort atteint à {_hhmm(report.morning_cross_min)}"
-        f" et {_hhmm(report.evening_cross_min)} ;"
-        f" {_fr(report.energy_kwh, 2)} kWh."
-    )
+def _first_day(reports, predicate) -> int | None:
+    for report in reports:
+        if predicate(report):
+            return report.day
+    return None
 
 
-def _summary_row(config, reports) -> str:
-    """Convergence row of one case for the summary table."""
-    exact = next(
-        r.day for r in reports
-        if abs(r.lead_err_learned_pct) < 0.5
+def _caption(config, reports) -> str:
+    """French caption of one case, from its reports."""
+    exact = _first_day(
+        reports,
+        lambda r: abs(r.lead_err_learned_pct) < 0.5,
     )
-    strict = next(
-        r.day for r in reports
-        if abs(r.lead_err_used_pct) < 0.5
+    strict = _first_day(
+        reports,
+        lambda r: abs(r.lead_err_used_pct) < 0.5,
     )
     last = reports[-1]
-    ext_values = [v for _, v in config.ext_day_series]
+    return (
+        f"Modèle typique le jour 1 (C = 600 kJ/K, G = 15 W/K),"
+        f" modèle exact dès la nuit"
+        f" {exact if exact is not None else '-'}"
+        f" (erreur de préavis sous 0,5 %), strict dès le"
+        f" démarrage"
+        f" {strict if strict is not None else '-'} ;"
+        f" au jour 20 le préavis en cours est erroné de"
+        f" {_fr(last.lead_err_used_pct, 1)} % et le confort est"
+        f" atteint à {_hhmm(last.morning_cross_min)}"
+        f" et {_hhmm(last.evening_cross_min)}"
+        f" (cibles 07:30 et 18:30) ;"
+        f" {_fr(reports[0].energy_kwh, 2)} kWh le jour 1,"
+        f" {_fr(last.energy_kwh, 2)} kWh le jour 20."
+    )
+
+
+def _summary_row(config, reports, ext_lo: float,
+                 ext_hi: float) -> str:
+    """Convergence row of one case for the summary table."""
+    exact = _first_day(
+        reports,
+        lambda r: abs(r.lead_err_learned_pct) < 0.5,
+    )
+    strict = _first_day(
+        reports,
+        lambda r: abs(r.lead_err_used_pct) < 0.5,
+    )
+    last = reports[-1]
     return (
         "<tr>"
         f"<td>{config.id}<br><span"
-        f" class=\"muted\">{CASE_LABELS.get(config.id, '')}</span></td>"
+        f' class="muted">{CASE_LABELS.get(config.id, "")}'
+        "</span></td>"
         f"<td>{_fr(config.comfort_c, 0)} °C</td>"
         f"<td>{_fr(config.c_j_per_k / 1000.0, 0)} kJ/K,"
-        f" {_fr(config.g_w_per_k, 0)} W/K,"
-        f" {_fr(config.power_w, 0)} W</td>"
-        f"<td>{exact}</td>"
-        f"<td>{strict}</td>"
+        f" {_fr(config.g_w_per_k, 0)} W/K</td>"
+        f"<td>{config.heater.label}<br><span"
+        ' class="muted">montée'
+        f" {_fr(config.heater.tau_warm_s / 60.0, 0)} min,"
+        f" refroidissement"
+        f" {_fr(config.heater.tau_cool_s / 60.0, 0)} min,"
+        f" délai {_fr(config.heater.delay_s / 60.0, 0)}"
+        " min</span></td>"
+        f"<td>{_fr(config.margin_min, 0)}</td>"
+        f"<td>{exact if exact is not None else '-'}</td>"
+        f"<td>{strict if strict is not None else '-'}</td>"
         f"<td>{_hhmm(last.morning_cross_min)} /"
         f" {_hhmm(last.evening_cross_min)}</td>"
         f"<td>{_fr(reports[0].energy_kwh, 2)} ->"
         f" {_fr(last.energy_kwh, 2)} kWh</td>"
-        f"<td>{_fr(min(ext_values), 0)} à"
-        f" {_fr(max(ext_values), 0)} °C</td>"
+        f"<td>{_fr(ext_lo, 0)} à {_fr(ext_hi, 0)} °C</td>"
         "</tr>\n"
     )
 
@@ -337,12 +483,15 @@ p { line-height: 1.5; }
 .sw-target { border: none; height: 14px;
              border-left: 3px dashed #6b7280; width: 22px;
              background: none; }
+.sw-cross { display: inline-block; width: 12px; height: 12px;
+            border: 2px solid #dc2626; border-radius: 50%;
+            background: #ffffff; }
 table { border-collapse: collapse; width: 100%;
         background: #ffffff; font-size: 0.92rem; }
 th, td { border: 1px solid #cbd5e1; padding: 6px 8px;
          text-align: left; vertical-align: top; }
 th { background: #f8fafc; }
-td:nth-child(n+4), th:nth-child(n+4) { text-align: center; }
+td:nth-child(n+5), th:nth-child(n+5) { text-align: center; }
 .case { background: #ffffff; border: 1px solid #e2e8f0;
         border-radius: 8px; padding: 16px 18px; margin: 22px 0; }
 .case-info { color: #475569; font-size: 0.95rem;
@@ -358,43 +507,43 @@ footer { color: #64748b; font-size: 0.88rem; margin-top: 30px; }
 
 def render_learning_html() -> str:
     """Run the learning simulations and build the report page."""
-    target_minutes = (
-        MORNING_H * 60 + MORNING_MIN,
-        EVENING_H * 60 + EVENING_MIN,
-    )
     rows = []
     sections = []
     for config in default_learning_configs():
         reports, traces = run_cycles_traced(
-            config, (1, config.days)
+            config, tuple(range(1, config.days + 1))
         )
-        rows.append(_summary_row(config, reports))
-        ext_values = [v for _, v in config.ext_day_series]
-        charts = []
-        for day in (1, config.days):
-            charts.append(
-                _chart(
-                    traces[day],
-                    _caption(reports[day - 1], day),
-                    target_minutes,
-                )
-            )
+        ext_values = [
+            value for _, value in config.exterior_series()
+        ]
+        ext_lo = min(ext_values)
+        ext_hi = max(ext_values)
+        rows.append(
+            _summary_row(config, reports, ext_lo, ext_hi)
+        )
         sections.append(
-            "<section class=\"case\">\n"
+            '<section class="case">\n'
             f"<h2>{config.id} : "
             f"{CASE_LABELS.get(config.id, config.id)}</h2>\n"
-            "<p class=\"case-info\">"
-            f"Pièce réelle : C = "
+            '<p class="case-info">'
+            "Pièce réelle : C = "
             f"{_fr(config.c_j_per_k / 1000.0, 0)} kJ/K,"
-            f" G = {_fr(config.g_w_per_k, 0)} W/K,"
-            f" radiateur {_fr(config.power_w, 0)} W."
-            f" Consigne de confort {_fr(config.comfort_c, 0)} °C,"
-            f" marge {_fr(config.margin_min, 0)} min,"
-            " extérieur de "
-            f"{_fr(min(ext_values), 0)} à"
-            f" {_fr(max(ext_values), 0)} °C.</p>\n"
-            + "\n".join(charts)
-            + "</section>\n"
+            f" G = {_fr(config.g_w_per_k, 0)} W/K."
+            f" {_heater_text(config)}."
+            f" Consigne de confort {_fr(config.comfort_c, 0)}"
+            " °C, marge "
+            f"{_fr(config.margin_min, 0)} min, extérieur de"
+            f" {_fr(ext_lo, 0)} à {_fr(ext_hi, 0)} °C sur les"
+            " 20 jours.</p>\n"
+            + _chart(
+                traces,
+                reports,
+                config.comfort_c,
+                CASE_LABELS.get(config.id, config.id),
+            )
+            + f"\n<figcaption>{_caption(config, reports)}"
+            "</figcaption>\n"
+            "</section>\n"
         )
 
     return (
@@ -408,50 +557,71 @@ def render_learning_html() -> str:
         f"<style>{_CSS}</style>\n"
         "</head>\n<body>\n<main>\n"
         "<h1>Préchauffage : résultats de l'auto-calibrage</h1>\n"
-        '<p class="subtitle">Dix cycles simulés par pièce, boucle'
-        " fermée au pas d'une minute, recalibrage du modèle chaque"
-        " nuit (FR-18). Page de résultats autonome"
+        '<p class="subtitle">Vingt jours simulés par pièce, dix'
+        " pièces, boucle fermée au pas d'une minute, recalibrage"
+        " du modèle chaque nuit (FR-18), suite de stress thermique"
+        " et radiateurs à eau (FR-20). Page de résultats autonome"
         " (FR-19).</p>\n"
-        "<p>Chaque graphique montre une journée simulée : la"
-        " <strong>température souhaitée</strong> (le planning), la"
-        " <strong>consigne effective</strong> suivie par"
-        " l'optimiseur (le confort dès l'ouverture de la fenêtre de"
-        " préchauffage et pendant les maintenances, la consigne"
-        " réduite en journée, aucune consigne la nuit) et la"
-        " <strong>température mesurée</strong> dans la pièce, avec"
-        " la température extérieure en repère. Le premier jour part"
-        " du modèle typique (C = 600 kJ/K, G = 15 W/K) : le"
-        " préchauffage se trompe et la maintenance rattrape."
-        " Le dixième jour, le modèle appris place la fenêtre pour"
-        " croiser le confort pile à l'heure cible.</p>\n"
+        "<p>Chaque graphique porte les vingt jours de sa pièce"
+        " sur la même ligne de temps : la <strong>température"
+        " souhaitée</strong> (le planning), la <strong>consigne"
+        " effective</strong> suivie par l'optimiseur (le confort"
+        " dès l'ouverture de la fenêtre de préchauffage et"
+        " pendant les maintenances, la consigne réduite en"
+        " journée, aucune consigne la nuit) et la"
+        " <strong>température mesurée</strong> dans la pièce,"
+        " avec la température extérieure en repère. Le jour 1"
+        " part du modèle typique (C = 600 kJ/K, G = 15 W/K)."
+        " Les jours 1 à 10 répètent le profil extérieur de"
+        " base ; les jours 11 à 20 le dérivent progressivement"
+        " (interpolation en cosinus, sans palier) : la nuit"
+        " descend à -10 °C au jour 15 puis remonte à +10 °C au"
+        " jour 20. Les courbes mesurée et extérieure sont"
+        " échantillonnées à la résolution du graphique"
+        f" ({SAMPLE_MIN} min) ; les marqueurs ronds placent"
+        " chaque franchissement exact du confort.</p>\n"
         "<p>Planning quotidien : confort à 07:30 maintenu jusqu'à"
         " 08:15, consigne réduite à confort - 2 K de 08:15 à"
         " 18:30, confort à nouveau à 18:30 maintenu jusqu'à 22:00,"
         " décroissance libre la nuit. Les heures cibles sont"
-        " marquées par des traits verticaux.</p>\n"
+        " marquées par des traits verticaux, un jour sur la"
+        " grille.</p>\n"
+        "<p>Dix pièces, des radiateurs électriques (pleine"
+        " puissance dès la première minute) et des radiateurs à"
+        " eau (montée en puissance progressive, chaleur"
+        " résiduelle après l'extinction, démarrage parfois"
+        " différé) : l'historique n'enregistre que l'état"
+        " commandé, la calibration doit donc absorber la rampe."
+        " Les pièces électriques convergent vers le modèle"
+        " exact ; les pièces à eau vivent avec un modèle biaisé"
+        " qui les fait démarrer trop tôt les nuits les plus"
+        " froides, jamais en retard.</p>\n"
         '<ul class="legend">\n'
         '<li><span class="sw sw-desired"></span>température'
         " souhaitée (planning)</li>\n"
         '<li><span class="sw sw-effective"></span>consigne'
         " effective (préchauffage)</li>\n"
         '<li><span class="sw sw-measured"></span>température'
-        " mesurée</li>\n"
+        " mesurée (échantillonnée)</li>\n"
         '<li><span class="sw sw-exterior"></span>température'
         " extérieure</li>\n"
         '<li><span class="sw sw-window"></span>fenêtre de'
         " préchauffage</li>\n"
-        '<li><span class="sw sw-target"></span>heure cible'
+        '<li><span class="sw sw-target"></span>heures cibles'
         " (07:30, 18:30)</li>\n"
+        '<li><span class="sw sw-cross"></span>franchissement'
+        " exact du confort</li>\n"
         "</ul>\n"
         "<table>\n<tr><th>Pièce</th><th>Confort</th><th>Pièce"
-        " réelle (C, G, radiateur)</th><th>Nuits"
-        " d'apprentissage</th><th>Démarrages jusqu'au strict"
-        " (&lt; 0,5 %)</th><th>Croisements jour 10"
-        " (matin / soir)</th><th>Énergie jour 1 -> jour 10</th>"
-        "<th>Extérieur</th></tr>\n"
+        " réelle (C, G)</th><th>Chauffage</th><th>Marge"
+        " (min)</th><th>Nuit du modèle exact"
+        " (&lt; 0,5 %)</th><th>Démarrage strict"
+        " (&lt; 0,5 %)</th><th>Croisements jour 20"
+        " (matin / soir)</th><th>Énergie jour 1 -> jour"
+        " 20</th><th>Extérieur (20 jours)</th></tr>\n"
         + "".join(rows)
         + "</table>\n"
-        + "\n".join(sections)
+        + "".join(sections)
         + "<footer>Page autonome : styles et données inclus,"
         " aucune ressource externe. Générée par"
         " building_sim/report_html.py :"
