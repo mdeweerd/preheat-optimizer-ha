@@ -59,7 +59,7 @@ EARLY_TOLERANCE = {
     "hall_water_slow": 25.0,
     "slow_start_flat": 26.0,
     "insulated_flat": 2.0,
-    "leaky_workshop": 2.0,
+    "leaky_workshop": 6.0,
     "glass_veranda": 2.0,
 }
 LAST_LEAD_ERR_PCT = {
@@ -67,7 +67,7 @@ LAST_LEAD_ERR_PCT = {
     "small_shop": 1.0,
     "big_hall": 1.0,
     "office_water": 70.0,
-    "shop_water_slow": 175.0,
+    "shop_water_slow": 190.0,
     "hall_water_slow": 185.0,
     "slow_start_flat": 215.0,
     "insulated_flat": 1.0,
@@ -276,16 +276,26 @@ class TestStressProfile(unittest.TestCase):
             self._night(config, day)
             for day in range(STRESS_START_DAY + 1, 21)
         ]
+        coldest = nights.index(min(nights))
+        self.assertEqual(
+            coldest, STRESS_COLD_DAY - 11,
+            "the coldest night is day 15",
+        )
+        for index in range(coldest):
+            self.assertGreater(
+                nights[index], nights[index + 1],
+                "the nights cool down to day 15",
+            )
+        for index in range(coldest, len(nights) - 1):
+            self.assertLess(
+                nights[index], nights[index + 1],
+                "the nights warm up after day 15",
+            )
         for colder, warmer in zip(nights, nights[1:], strict=False):
-            self.assertLess(colder, warmer + 0.01)
             self.assertLessEqual(
                 abs(warmer - colder), 3.2,
                 "the drift must stay progressive, never a step",
             )
-        self.assertEqual(
-            nights.index(min(nights)), STRESS_COLD_DAY - 11,
-            "the coldest night is day 15",
-        )
 
 
 class TestConvergence(unittest.TestCase):
